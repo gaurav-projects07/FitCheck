@@ -1,12 +1,17 @@
 
 const express = require("express");
 const internshipRoutes = require("./routes/internshipRoutes");
+const logger = require("./config/logger");
 
 const app = express();
 
 // Request logging middleware
 app.use((req, res, next) => {
-    console.log(`${req.method} ${req.url}`);
+    logger.info("Incoming request", {
+        method: req.method,
+        url: req.originalUrl
+    });
+
     next();
 });
 
@@ -42,7 +47,12 @@ app.use((req, res) => {
 
 // Central error-handling middleware
 app.use((err, req, res, next) => {
-    console.error("Error:", err);
+    logger.error("Request error", {
+        method: req.method,
+        url: req.originalUrl,
+        message: err.message,
+        stack: err.stack
+    });
 
     // Handle malformed JSON
     if (

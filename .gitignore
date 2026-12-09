@@ -16,3 +16,6 @@ yarn-debug.log*
 # Separate Linux practice materials
 linux-practice/
 linux-practicenotes.txt
+# Application logs
+logs/
+*.log
