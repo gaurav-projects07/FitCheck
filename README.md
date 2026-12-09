@@ -118,6 +118,7 @@ cd FitCheck
 npm install
 ```
 
+
 ### 3. Configure MySQL
 
 Create the development database:
@@ -132,24 +133,17 @@ Select the database:
 USE fitcheck;
 ```
 
-Create the internships table:
+Create the internships table using the project schema:
 
-```sql
-CREATE TABLE internships (
-    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    company VARCHAR(100) NOT NULL,
-    role VARCHAR(150) NOT NULL,
-    location VARCHAR(100) NOT NULL,
-    description TEXT,
-    work_mode VARCHAR(20),
-    stipend_amount DECIMAL(10,2),
-    stipend_currency CHAR(3),
-    application_url VARCHAR(2048),
-    source_url VARCHAR(2048),
-    application_deadline DATE,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+```bash
+mysql -u root -p fitcheck < database/schema.sql
 ```
+
+The schema includes database-level CHECK constraints for:
+- Nonnegative stipend amounts.
+- Valid work modes (`Remote`, `Hybrid`, `On-site`).
+- Three-letter uppercase stipend currencies.
+
 
 ### 4. Configure environment variables
 
