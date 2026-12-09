@@ -1,5 +1,4 @@
-
-const testPool = require("../config/db");
+const testPool = require("../config/testDb");
 
 beforeEach(async () => {
     // Clear previous test data

@@ -2,6 +2,10 @@
 const express = require("express");
 const internshipRoutes = require("./routes/internshipRoutes");
 const logger = require("./config/logger");
+const errorHandler = require("./middleware/errorHandler");
+
+const swaggerUi = require("swagger-ui-express");
+const swaggerSpec = require("./config/swagger");
 
 const app = express();
 
@@ -35,6 +39,9 @@ app.use((req, res, next) => {
     next();
 });
 
+// Swagger API documentation
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
 // Internship routes
 app.use("/api", internshipRoutes);
 
@@ -45,42 +52,7 @@ app.use((req, res) => {
     });
 });
 
-// Central error-handling middleware
-app.use((err, req, res, next) => {
-    logger.error("Request error", {
-        method: req.method,
-        url: req.originalUrl,
-        message: err.message,
-        stack: err.stack
-    });
-
-    // Handle malformed JSON
-    if (
-        err instanceof SyntaxError &&
-        err.status === 400 &&
-        "body" in err
-    ) {
-        return res.status(400).json({
-            message: "Invalid JSON format"
-        });
-    }
-
-    // Handle unsupported media type
-    if (err.status === 415) {
-        return res.status(415).json({
-            message: "Content-Type must be application/json"
-        });
-    }
-
-    // Handle unexpected server errors
-    const statusCode = err.statusCode || err.status || 500;
-
-    return res.status(statusCode).json({
-        message:
-            statusCode >= 500
-                ? "Internal Server Error"
-                : err.message || "Request failed"
-    });
-});
+// Centralized error handling
+app.use(errorHandler);
 
 module.exports = app;
