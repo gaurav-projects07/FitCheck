@@ -2,7 +2,7 @@
 
 **A student-focused platform for discovering internships and checking eligibility based on profile requirements.**
 
-FitCheck aims to simplify internship discovery by helping students explore opportunities, understand eligibility requirements and manage their internship applications.
+FitCheck aims to simplify internship discovery by helping students explore opportunities, understand eligibility requirements, and manage their internship applications.
 
 ## Project Status
 
@@ -10,22 +10,25 @@ Currently in development.
 
 ### Implemented
 
-- RESTful API using Node.js and Express.js
-- MySQL database integration
-- Internship CRUD operations
-- Search, filtering and sorting
-- Pagination
-- Request validation and centralized error handling
-- Automated backend testing using Jest and Supertest
+- RESTful API using Node.js and Express.js.
+- MySQL database integration.
+- Internship CRUD operations.
+- Search, filtering, and sorting.
+- Pagination.
+- Request validation and centralized error handling.
+- Database-level CHECK constraints.
+- Structured application logging using Winston.
+- API documentation using Swagger and OpenAPI.
+- Automated backend testing using Jest and Supertest.
 
 ### Planned
 
-- React.js frontend
-- Student registration and authentication
-- Student profiles
-- Rule-based internship eligibility analysis
-- Saved internships and application tracking
-- Docker and cloud deployment
+- React.js frontend.
+- Student registration and authentication.
+- Student profiles.
+- Rule-based internship eligibility analysis.
+- Saved internships and application tracking.
+- Docker and cloud deployment.
 
 ## Technology Stack
 
@@ -35,7 +38,9 @@ Currently in development.
 | Backend | Node.js, Express.js |
 | Database | MySQL |
 | Database Driver | mysql2 |
+| API Documentation | Swagger UI, swagger-jsdoc, OpenAPI |
 | Testing | Jest, Supertest |
+| Logging | Winston |
 | Environment Configuration | dotenv |
 | Version Control | Git, GitHub |
 
@@ -55,7 +60,7 @@ Currently in development.
 - Filter by work mode.
 - Filter paid and unpaid internships.
 - Filter using minimum and maximum stipend amounts.
-- Sort by newest, company name and stipend.
+- Sort by newest, company name, and stipend.
 - Paginate search results.
 
 ### Backend Reliability
@@ -64,6 +69,8 @@ Currently in development.
 - Parameterized SQL queries.
 - Centralized error handling.
 - Appropriate HTTP status codes.
+- Structured application logging.
+- Database-level validation constraints.
 - Automated API tests.
 
 ## Project Structure
@@ -72,9 +79,16 @@ Currently in development.
 FitCheck/
 ├── config/
 │   ├── db.js
-│   └── testDb.js
+│   ├── testDb.js
+│   ├── logger.js
+│   └── swagger.js
 ├── controllers/
 │   └── internshipController.js
+├── database/
+│   └── schema.sql
+├── docs/
+├── middleware/
+│   └── errorHandler.js
 ├── routes/
 │   └── internshipRoutes.js
 ├── services/
@@ -82,10 +96,13 @@ FitCheck/
 ├── tests/
 │   ├── internship.test.js
 │   └── setup.js
+├── logs/
+├── .env
 ├── .env.example
 ├── .gitignore
 ├── app.js
 ├── server.js
+├── test-db.js
 ├── package.json
 ├── package-lock.json
 └── README.md
@@ -98,9 +115,10 @@ FitCheck/
 - Node.js
 - npm
 - MySQL Server
+- MySQL command-line client
 - Git
 
-### 1. Clone the repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/gaurav-projects07/FitCheck.git
@@ -112,12 +130,11 @@ Navigate into the project directory:
 cd FitCheck
 ```
 
-### 2. Install dependencies
+### 2. Install Dependencies
 
 ```bash
 npm install
 ```
-
 
 ### 3. Configure MySQL
 
@@ -133,21 +150,29 @@ Select the database:
 USE fitcheck;
 ```
 
-Create the internships table using the project schema:
+Create the internships table using the project schema.
+
+**Windows PowerShell:**
+
+```powershell
+Get-Content .\database\schema.sql | mysql -u root -p fitcheck
+```
+
+**Linux / macOS:**
 
 ```bash
 mysql -u root -p fitcheck < database/schema.sql
 ```
 
 The schema includes database-level CHECK constraints for:
+
 - Nonnegative stipend amounts.
 - Valid work modes (`Remote`, `Hybrid`, `On-site`).
 - Three-letter uppercase stipend currencies.
 
+### 4. Configure Environment Variables
 
-### 4. Configure environment variables
-
-Create your local `.env` file using the example:
+Create your local `.env` file using the example.
 
 **Windows PowerShell:**
 
@@ -168,7 +193,7 @@ PORT=3000
 
 Do not commit your `.env` file or expose database credentials.
 
-### 5. Start the backend server
+### 5. Start the Backend Server
 
 ```bash
 node server.js
@@ -187,6 +212,16 @@ http://localhost:3000/api
 ```
 
 ## API Documentation
+
+FitCheck uses Swagger UI and OpenAPI for interactive API documentation.
+
+Once the backend server is running, access:
+
+```text
+http://localhost:3000/api-docs
+```
+
+The documentation provides details about available endpoints, request parameters, request bodies, and API responses.
 
 ### Base URL
 
@@ -234,7 +269,7 @@ Example:
 GET /api/search?location=Delhi&stipend_type=paid&page=1&limit=10&sortBy=newest
 ```
 
-Search responses include internship records, pagination metadata, applied filters and sorting information.
+Search responses include internship records, pagination metadata, applied filters, and sorting information.
 
 ### Internship Data Fields
 
@@ -253,29 +288,74 @@ Search responses include internship records, pagination metadata, applied filter
 | `application_deadline` | Application deadline |
 | `created_at` | Record creation timestamp |
 
+## Database Validation
+
+FitCheck uses MySQL CHECK constraints to enforce important data integrity rules.
+
+| Constraint | Validation |
+|---|---|
+| `chk_stipend_nonnegative` | Stipend cannot be negative |
+| `chk_work_mode` | Work mode must be Remote, Hybrid, or On-site |
+| `chk_stipend_currency` | Currency must contain three uppercase letters |
+
+The schema definition is maintained in:
+
+```text
+database/schema.sql
+```
+
+Both development and test databases should use this schema.
+
 ## Testing
 
 FitCheck uses Jest and Supertest for automated backend testing.
 
-Run the test suite:
+Run the complete test suite:
 
 ```bash
 npm test -- --runInBand
 ```
 
-The test setup uses a separate MySQL database named:
+For additional diagnostics:
+
+```bash
+npm test -- --runInBand --detectOpenHandles
+```
+
+### Test Database Setup
+
+The test environment uses a separate MySQL database:
 
 ```text
 fitcheck_test
 ```
 
-Create this database before running tests:
+Create the database:
 
 ```sql
 CREATE DATABASE fitcheck_test;
 ```
 
-The automated test setup clears the test table and inserts fresh test records before each test.
+Create its internships table using the same project schema.
+
+**Windows PowerShell:**
+
+```powershell
+Get-Content .\database\schema.sql | mysql -u root -p fitcheck_test
+```
+
+**Linux / macOS:**
+
+```bash
+mysql -u root -p fitcheck_test < database/schema.sql
+```
+
+The automated test setup:
+
+- Clears previous test records before each test.
+- Resets the AUTO_INCREMENT counter.
+- Inserts fresh test records.
+- Closes the test database connection after all tests.
 
 **Latest verified test results:** 56 tests passing.
 
@@ -296,7 +376,7 @@ The automated test setup clears the test table and inserts fresh test records be
 - Student profile management.
 - Internship eligibility matching engine.
 - Saved internships and application tracking.
-- Frontend integration.
+- Frontend integration using React.js.
 - Automated frontend testing.
 - Docker containerization.
 - Cloud deployment.
@@ -310,4 +390,3 @@ GitHub: [gaurav-projects07](https://github.com/gaurav-projects07)
 ---
 
 *FitCheck is an ongoing full-stack development project.*
-
