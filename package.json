@@ -30,5 +30,10 @@
     "setupFilesAfterEnv": [
       "<rootDir>/tests/setup.js"
     ]
+  },
+  "overrides": {
+    "swagger-jsdoc": {
+      "glob": "14.0.6"
+    }
   }
 }
