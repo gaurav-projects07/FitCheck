@@ -1,5 +1,7 @@
 
 const express = require("express");
+const cors = require("cors");
+
 const internshipRoutes = require("./routes/internshipRoutes");
 const authRoutes = require("./routes/authRoutes");
 const studentProfileRoutes = require("./routes/studentProfileRoutes");
@@ -11,6 +13,27 @@ const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./config/swagger");
 
 const app = express();
+
+const allowedOrigins = [
+    "http://localhost:5173",
+    ...(process.env.CLIENT_URL
+        ? process.env.CLIENT_URL.split(",").map((origin) => origin.trim())
+        : [])
+].filter(Boolean);
+
+// Enable CORS for the frontend.
+app.use(cors({
+    origin(origin, callback) {
+        // Allow requests without an Origin header (e.g. server-to-server).
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error("Not allowed by CORS"));
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}));
 
 // Request logging middleware
 app.use((req, res, next) => {

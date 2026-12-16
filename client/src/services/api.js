@@ -1,5 +1,7 @@
 
-const API_BASE_URL = "/api";
+const API_BASE_URL = (
+    import.meta.env.VITE_API_BASE_URL || "/api"
+).replace(/\/$/, "");
 
 /**
  * Reusable API request handler.
@@ -62,26 +64,18 @@ function buildQueryParams(params = {}) {
 }
 
 const internshipApi = {
-    // Get internships with optional pagination and sorting.
     getAll(params = {}) {
-        return request(
-            `/internships${buildQueryParams(params)}`
-        );
+        return request(`/internships${buildQueryParams(params)}`);
     },
 
-    // Search and filter internships.
     search(params = {}) {
-        return request(
-            `/search${buildQueryParams(params)}`
-        );
+        return request(`/search${buildQueryParams(params)}`);
     },
 
-    // Get one internship by ID.
     getById(id) {
         return request(`/internships/${encodeURIComponent(id)}`);
     },
 
-    // Check eligibility for an internship using the logged-in student.
     checkEligibility(id, token) {
         return request(
             `/internships/${encodeURIComponent(id)}/eligibility`,
@@ -92,7 +86,6 @@ const internshipApi = {
         );
     },
 
-    // Create a new internship.
     create(internship) {
         return request("/internships", {
             method: "POST",
@@ -100,7 +93,6 @@ const internshipApi = {
         });
     },
 
-    // Update selected internship fields.
     update(id, internship) {
         return request(`/internships/${encodeURIComponent(id)}`, {
             method: "PATCH",
@@ -108,7 +100,6 @@ const internshipApi = {
         });
     },
 
-    // Replace an entire internship.
     replace(id, internship) {
         return request(`/internships/${encodeURIComponent(id)}`, {
             method: "PUT",
@@ -116,7 +107,6 @@ const internshipApi = {
         });
     },
 
-    // Delete an internship.
     remove(id) {
         return request(`/internships/${encodeURIComponent(id)}`, {
             method: "DELETE",
@@ -125,7 +115,6 @@ const internshipApi = {
 };
 
 const authApi = {
-    // Register a new account.
     register(userData) {
         return request("/auth/register", {
             method: "POST",
@@ -133,7 +122,6 @@ const authApi = {
         });
     },
 
-    // Log in to an existing account.
     login(credentials) {
         return request("/auth/login", {
             method: "POST",
@@ -141,7 +129,6 @@ const authApi = {
         });
     },
 
-    // Get the currently authenticated user.
     getCurrentUser(token) {
         return request("/auth/me", {
             method: "GET",
@@ -151,7 +138,6 @@ const authApi = {
 };
 
 const profileApi = {
-    // Get the authenticated student's profile.
     get(token) {
         return request("/profile", {
             method: "GET",
@@ -159,7 +145,6 @@ const profileApi = {
         });
     },
 
-    // Create a student profile.
     create(profileData, token) {
         return request("/profile", {
             method: "POST",
@@ -168,7 +153,6 @@ const profileApi = {
         });
     },
 
-    // Update an existing student profile.
     update(profileData, token) {
         return request("/profile", {
             method: "PATCH",
