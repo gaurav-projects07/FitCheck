@@ -2,6 +2,100 @@
 const request = require("supertest");
 const app = require("../app");
 
+const jwt = require("jsonwebtoken");
+
+const adminToken = jwt.sign(
+    {
+        id: 1,
+        email: "admin-test@fitcheck.test",
+        role: "admin"
+    },
+    process.env.JWT_SECRET,
+    {
+        algorithm: "HS256",
+        expiresIn: "1h"
+    }
+);
+
+const adminRequest = (method, path) =>
+    request(app)[method](path).set(
+        "Authorization",
+        `Bearer ${adminToken}`
+    );
+
+
+// Verify that student accounts cannot manage internships.
+const studentToken = jwt.sign(
+    {
+        id: 2,
+        email: "student-test@fitcheck.test",
+        role: "student"
+    },
+    process.env.JWT_SECRET,
+    {
+        algorithm: "HS256",
+        expiresIn: "1h"
+    }
+);
+
+const studentRequest = (method, path) =>
+    request(app)[method](path).set(
+        "Authorization",
+        `Bearer ${studentToken}`
+    );
+
+describe("Internship admin authorization", () => {
+
+    test("should reject unauthenticated internship creation", async () => {
+        const response = await request(app)
+            .post("/api/internships")
+            .send({
+                company: "Amazon",
+                role: "SDE Intern",
+                location: "Bangalore"
+            });
+
+        expect(response.statusCode).toBe(401);
+    });
+
+    test("should reject students creating internships", async () => {
+        const response = await studentRequest("post", "/api/internships")
+            .send({
+                company: "Amazon",
+                role: "SDE Intern",
+                location: "Bangalore"
+            });
+
+        expect(response.statusCode).toBe(403);
+    });
+
+    test("should reject students updating internships", async () => {
+        const response = await studentRequest("patch", "/api/internships/1")
+            .send({
+                location: "Delhi"
+            });
+
+        expect(response.statusCode).toBe(403);
+    });
+
+    test("should reject students replacing internships", async () => {
+        const response = await studentRequest("put", "/api/internships/1")
+            .send({
+                company: "Amazon",
+                role: "SDE Intern",
+                location: "Delhi"
+            });
+
+        expect(response.statusCode).toBe(403);
+    });
+
+    test("should reject students deleting internships", async () => {
+        const response = await studentRequest("delete", "/api/internships/1");
+
+        expect(response.statusCode).toBe(403);
+    });
+
+});
 // Test GET all internships with pagination
 describe("GET /api/internships", () => {
 
@@ -81,8 +175,7 @@ describe("GET /api/internships sorting", () => {
 
     test("should sort internships by highest stipend first", async () => {
 
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -90,8 +183,7 @@ describe("GET /api/internships sorting", () => {
                 stipend_amount: 50000
             });
 
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Adobe",
                 role: "Software Intern",
@@ -246,8 +338,7 @@ describe("GET /api/search advanced filters", () => {
     });
 
     test("should filter internships by minimum stipend", async () => {
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -264,8 +355,7 @@ describe("GET /api/search advanced filters", () => {
     });
 
     test("should filter internships by maximum stipend", async () => {
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -273,8 +363,7 @@ describe("GET /api/search advanced filters", () => {
                 stipend_amount: 10000
             });
 
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Adobe",
                 role: "Software Intern",
@@ -295,8 +384,7 @@ describe("GET /api/search advanced filters", () => {
     });
 
     test("should filter internships within a stipend range", async () => {
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -304,8 +392,7 @@ describe("GET /api/search advanced filters", () => {
                 stipend_amount: 15000
             });
 
-        await request(app)
-            .post("/api/internships")
+        await adminRequest("post", "/api/internships")
             .send({
                 company: "Adobe",
                 role: "Software Intern",
@@ -378,8 +465,7 @@ describe("GET /api/search advanced filters", () => {
 describe("POST /api/internships", () => {
 
     test("should create a new internship", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -394,8 +480,7 @@ describe("POST /api/internships", () => {
     });
 
     test("should reject missing required fields", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon"
             });
@@ -407,8 +492,7 @@ describe("POST /api/internships", () => {
     });
 
     test("should reject invalid optional fields", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -423,8 +507,7 @@ describe("POST /api/internships", () => {
     });
 
     test("should trim extra spaces from company name", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .send({
                 company: "  Amazon  ",
                 role: "SDE Intern",
@@ -436,8 +519,7 @@ describe("POST /api/internships", () => {
     });
 
     test("should trim extra spaces from role", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "  SDE Intern  ",
@@ -449,8 +531,7 @@ describe("POST /api/internships", () => {
     });
 
     test("should trim extra spaces from location", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -472,8 +553,7 @@ describe("PATCH /api/internships/:id", () => {
             location: "Delhi"
         };
 
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send(updates);
 
         expect(response.statusCode).toBe(200);
@@ -491,8 +571,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should return 400 if no fields are provided", async () => {
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send({});
 
         expect(response.statusCode).toBe(400);
@@ -503,8 +582,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should return 400 if an updated field is empty", async () => {
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send({
                 company: "   "
             });
@@ -517,8 +595,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should return 400 if an unknown field is provided", async () => {
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send({
                 salary: 50000
             });
@@ -531,8 +608,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should return 404 if internship does not exist", async () => {
-        const response = await request(app)
-            .patch("/api/internships/999")
+        const response = await adminRequest("patch", "/api/internships/999")
             .send({
                 location: "Delhi"
             });
@@ -545,8 +621,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should trim extra spaces from company name", async () => {
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send({
                 company: "  Google  "
             });
@@ -556,8 +631,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should trim extra spaces from role", async () => {
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send({
                 role: "  Software Engineer Intern  "
             });
@@ -569,8 +643,7 @@ describe("PATCH /api/internships/:id", () => {
     });
 
     test("should trim extra spaces from location", async () => {
-        const response = await request(app)
-            .patch("/api/internships/1")
+        const response = await adminRequest("patch", "/api/internships/1")
             .send({
                 location: "  Delhi  "
             });
@@ -593,8 +666,7 @@ describe("PUT /api/internships/:id", () => {
             location: "Delhi"
         };
 
-        const response = await request(app)
-            .put("/api/internships/2")
+        const response = await adminRequest("put", "/api/internships/2")
             .send(replacement);
 
         expect(response.statusCode).toBe(200);
@@ -617,8 +689,7 @@ describe("PUT /api/internships/:id", () => {
             location: "Delhi"
         };
 
-        const response = await request(app)
-            .put("/api/internships/2")
+        const response = await adminRequest("put", "/api/internships/2")
             .send(incompleteReplacement);
 
         expect(response.statusCode).toBe(400);
@@ -635,8 +706,7 @@ describe("PUT /api/internships/:id", () => {
             location: "Delhi"
         };
 
-        const response = await request(app)
-            .put("/api/internships/999")
+        const response = await adminRequest("put", "/api/internships/999")
             .send(replacement);
 
         expect(response.statusCode).toBe(404);
@@ -647,8 +717,7 @@ describe("PUT /api/internships/:id", () => {
     });
 
     test("should trim extra spaces from company name", async () => {
-        const response = await request(app)
-            .put("/api/internships/1")
+        const response = await adminRequest("put", "/api/internships/1")
             .send({
                 company: "  Amazon  ",
                 role: "SDE Intern",
@@ -660,8 +729,7 @@ describe("PUT /api/internships/:id", () => {
     });
 
     test("should trim extra spaces from role", async () => {
-        const response = await request(app)
-            .put("/api/internships/1")
+        const response = await adminRequest("put", "/api/internships/1")
             .send({
                 company: "Amazon",
                 role: "  SDE Intern  ",
@@ -673,8 +741,7 @@ describe("PUT /api/internships/:id", () => {
     });
 
     test("should trim extra spaces from location", async () => {
-        const response = await request(app)
-            .put("/api/internships/1")
+        const response = await adminRequest("put", "/api/internships/1")
             .send({
                 company: "Amazon",
                 role: "SDE Intern",
@@ -719,13 +786,11 @@ const deleteInternship = async (req, res) => {
         internship: existingInternship
     });
 };
-
 // Test DELETE - Delete internship
 describe("DELETE /api/internships/:id", () => {
 
     test("should delete an internship successfully", async () => {
-        const response = await request(app)
-            .delete("/api/internships/1");
+        const response = await adminRequest("delete", "/api/internships/1");
 
         expect(response.statusCode).toBe(200);
 
@@ -740,8 +805,7 @@ describe("DELETE /api/internships/:id", () => {
     });
 
     test("should return 400 for an invalid internship ID", async () => {
-        const response = await request(app)
-            .delete("/api/internships/abc");
+        const response = await adminRequest("delete", "/api/internships/abc");
 
         expect(response.statusCode).toBe(400);
 
@@ -751,8 +815,7 @@ describe("DELETE /api/internships/:id", () => {
     });
 
     test("should return 404 if internship does not exist", async () => {
-        const response = await request(app)
-            .delete("/api/internships/999");
+        const response = await adminRequest("delete", "/api/internships/999");
 
         expect(response.statusCode).toBe(404);
 
@@ -762,8 +825,7 @@ describe("DELETE /api/internships/:id", () => {
     });
 
     test("should return 404 when retrieving a deleted internship", async () => {
-        await request(app)
-            .delete("/api/internships/1");
+        await adminRequest("delete", "/api/internships/1");
 
         const response = await request(app)
             .get("/api/internships/1");
@@ -828,8 +890,7 @@ describe("GET /api/search response metadata", () => {
 describe("API error handling", () => {
 
     test("should return 400 for malformed JSON", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .set("Content-Type", "application/json")
             .send('{"company": "Google"');
 
@@ -841,8 +902,7 @@ describe("API error handling", () => {
     });
 
     test("should return 415 for unsupported content type", async () => {
-        const response = await request(app)
-            .post("/api/internships")
+        const response = await adminRequest("post", "/api/internships")
             .set("Content-Type", "text/plain")
             .send("company=Google");
 

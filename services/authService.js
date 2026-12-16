@@ -5,7 +5,7 @@ const jwt = require("jsonwebtoken");
 
 const SALT_ROUNDS = 12;
 
-// Validate JWT configuration
+// Validate JWT configuration.
 const getJwtSecret = () => {
     const secret = process.env.JWT_SECRET;
 
@@ -18,12 +18,13 @@ const getJwtSecret = () => {
     return secret;
 };
 
-// Generate JWT token
+// Generate JWT token.
 const generateToken = (user) => {
     return jwt.sign(
         {
             id: user.id,
-            email: user.email
+            email: user.email,
+            role: user.role
         },
         getJwtSecret(),
         {
@@ -32,10 +33,10 @@ const generateToken = (user) => {
     );
 };
 
-// Find user by email
+// Find user by email.
 const findUserByEmail = async (email) => {
     const [rows] = await pool.execute(
-        `SELECT id, name, email, password_hash, created_at
+        `SELECT id, name, email, password_hash, role, created_at
          FROM users
          WHERE email = ?`,
         [email]
@@ -44,10 +45,10 @@ const findUserByEmail = async (email) => {
     return rows[0] || null;
 };
 
-// Find user by ID without exposing password hash
+// Find user by ID without exposing password hash.
 const findUserById = async (id) => {
     const [rows] = await pool.execute(
-        `SELECT id, name, email, created_at
+        `SELECT id, name, email, role, created_at
          FROM users
          WHERE id = ?`,
         [id]
@@ -56,9 +57,8 @@ const findUserById = async (id) => {
     return rows[0] || null;
 };
 
-// Register a new user
+// Register a new user.
 const registerUser = async ({ name, email, password }) => {
-    // Validate JWT configuration before creating the account.
     const jwtSecret = getJwtSecret();
 
     const passwordHash = await bcrypt.hash(
@@ -76,7 +76,8 @@ const registerUser = async ({ name, email, password }) => {
         const user = {
             id: result.insertId,
             name,
-            email
+            email,
+            role: "student"
         };
 
         return {
@@ -84,7 +85,8 @@ const registerUser = async ({ name, email, password }) => {
             token: jwt.sign(
                 {
                     id: user.id,
-                    email: user.email
+                    email: user.email,
+                    role: user.role
                 },
                 jwtSecret,
                 {
@@ -93,7 +95,6 @@ const registerUser = async ({ name, email, password }) => {
             )
         };
     } catch (error) {
-        // Handle duplicate emails, including concurrent registrations.
         if (error.code === "ER_DUP_ENTRY") {
             const duplicateError = new Error(
                 "An account with this email already exists"
@@ -107,7 +108,7 @@ const registerUser = async ({ name, email, password }) => {
     }
 };
 
-// Authenticate an existing user
+// Authenticate an existing user.
 const loginUser = async (email, password) => {
     const user = await findUserByEmail(email);
 
@@ -127,7 +128,8 @@ const loginUser = async (email, password) => {
     const safeUser = {
         id: user.id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        role: user.role
     };
 
     return {

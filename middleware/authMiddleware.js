@@ -1,7 +1,7 @@
 
 const jwt = require("jsonwebtoken");
 
-// Verify the JWT sent by the client
+// Verify the JWT sent by the client.
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers.authorization;
 
@@ -35,7 +35,8 @@ const authenticateToken = (req, res, next) => {
         if (
             !Number.isSafeInteger(decoded.id) ||
             decoded.id <= 0 ||
-            typeof decoded.email !== "string"
+            typeof decoded.email !== "string" ||
+            !["student", "admin"].includes(decoded.role)
         ) {
             return res.status(401).json({
                 message: "Invalid or expired authentication token"
@@ -44,7 +45,8 @@ const authenticateToken = (req, res, next) => {
 
         req.user = {
             id: decoded.id,
-            email: decoded.email
+            email: decoded.email,
+            role: decoded.role
         };
 
         next();

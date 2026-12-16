@@ -3,6 +3,7 @@ const express = require("express");
 const internshipController = require("../controllers/internshipController");
 const eligibilityController = require("../controllers/eligibilityController");
 const authenticateToken = require("../middleware/authMiddleware");
+const requireAdmin = require("../middleware/adminMiddleware");
 
 const router = express.Router();
 
@@ -238,6 +239,8 @@ router.get("/search", internshipController.searchInternships);
  *   post:
  *     summary: Create a new internship
  *     tags: [Internships]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -258,7 +261,7 @@ router.get("/search", internshipController.searchInternships);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/internships", internshipController.createInternship);
+router.post("/internships", authenticateToken, requireAdmin, internshipController.createInternship);
 
 
 /**
@@ -267,6 +270,8 @@ router.post("/internships", internshipController.createInternship);
  *   delete:
  *     summary: Delete an internship
  *     tags: [Internships]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -295,7 +300,7 @@ router.post("/internships", internshipController.createInternship);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.delete("/internships/:id", internshipController.deleteInternship);
+router.delete("/internships/:id", authenticateToken, requireAdmin, internshipController.deleteInternship);
 
 
 /**
@@ -305,6 +310,8 @@ router.delete("/internships/:id", internshipController.deleteInternship);
  *     summary: Update selected internship fields
  *     description: Update one or more fields without replacing the entire internship.
  *     tags: [Internships]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -339,7 +346,7 @@ router.delete("/internships/:id", internshipController.deleteInternship);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.patch("/internships/:id", internshipController.updateInternship);
+router.patch("/internships/:id", authenticateToken, requireAdmin, internshipController.updateInternship);
 
 
 /**
@@ -349,6 +356,8 @@ router.patch("/internships/:id", internshipController.updateInternship);
  *     summary: Replace an internship
  *     description: Replace the internship's required and optional field values.
  *     tags: [Internships]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -383,6 +392,6 @@ router.patch("/internships/:id", internshipController.updateInternship);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.put("/internships/:id", internshipController.replaceInternship);
+router.put("/internships/:id", authenticateToken, requireAdmin, internshipController.replaceInternship);
 
 module.exports = router;
