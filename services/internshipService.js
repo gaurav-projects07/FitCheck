@@ -36,6 +36,28 @@ const allowedUpdateFields = [
     ...optionalFields
 ];
 
+// Normalize pagination values before using them in SQL.
+const normalizePagination = (page, limit) => {
+    const parsedPage = Number(page);
+    const parsedLimit = Number(limit);
+
+    const safePage =
+        Number.isSafeInteger(parsedPage) && parsedPage > 0
+            ? parsedPage
+            : 1;
+
+    const safeLimit =
+        Number.isSafeInteger(parsedLimit) && parsedLimit > 0
+            ? parsedLimit
+            : 10;
+
+    return {
+        page: safePage,
+        limit: safeLimit,
+        offset: (safePage - 1) * safeLimit
+    };
+};
+
 // Convert JSON fields into strings for MySQL JSON columns.
 const serializeValue = (field, value) => {
     if (value === undefined || value === "") {
@@ -55,7 +77,7 @@ const getAllInternships = async (
     limit = 10,
     sortBy = "newest"
 ) => {
-    const offset = (page - 1) * limit;
+    const pagination = normalizePagination(page, limit);
 
     const sortOptions = {
         newest: "created_at DESC, id ASC",
@@ -68,8 +90,7 @@ const getAllInternships = async (
     const [rows] = await pool.execute(
         `SELECT * FROM internships
          ORDER BY ${orderBy}
-         LIMIT ? OFFSET ?`,
-        [limit, offset]
+         LIMIT ${pagination.limit} OFFSET ${pagination.offset}`
     );
 
     const [countRows] = await pool.execute(
@@ -81,9 +102,9 @@ const getAllInternships = async (
     return {
         internships: rows,
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit)
+        page: pagination.page,
+        limit: pagination.limit,
+        totalPages: Math.ceil(total / pagination.limit)
     };
 };
 
@@ -163,14 +184,14 @@ const searchInternships = async (
 
     const orderBy = sortOptions[sortBy] || sortOptions.newest;
 
-    const offset = (page - 1) * limit;
+    const pagination = normalizePagination(page, limit);
 
     const [rows] = await pool.execute(
         `SELECT * FROM internships
          ${whereClause}
          ORDER BY ${orderBy}
-         LIMIT ? OFFSET ?`,
-        [...values, limit, offset]
+         LIMIT ${pagination.limit} OFFSET ${pagination.offset}`,
+        values
     );
 
     const [countRows] = await pool.execute(
@@ -185,9 +206,9 @@ const searchInternships = async (
     return {
         internships: rows,
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit)
+        page: pagination.page,
+        limit: pagination.limit,
+        totalPages: Math.ceil(total / pagination.limit)
     };
 };
 
