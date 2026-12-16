@@ -48,12 +48,23 @@ async function runMigrations() {
             console.log(`Running migration: ${file}`);
 
             const migrationPath = path.join(migrationsDirectory, file);
-            const migrationSQL = fs.readFileSync(migrationPath, "utf8");
+            const migrationSQL = fs.readFileSync(
+                migrationPath,
+                "utf8"
+            );
 
-            // Execute the migration.
-            await connection.query(migrationSQL);
+            // Split the migration into individual SQL statements.
+            const statements = migrationSQL
+                .split(";")
+                .map((statement) => statement.trim())
+                .filter((statement) => statement.length > 0);
 
-            // Record it only after successful execution.
+            // Execute each statement separately.
+            for (const statement of statements) {
+                await connection.query(statement);
+            }
+
+            // Record migration only after all statements succeed.
             await connection.execute(
                 "INSERT INTO schema_migrations (version) VALUES (?)",
                 [file]
@@ -66,7 +77,9 @@ async function runMigrations() {
         if (migrationsRun === 0) {
             console.log("Database is already up to date.");
         } else {
-            console.log(`Successfully applied ${migrationsRun} migration(s).`);
+            console.log(
+                `Successfully applied ${migrationsRun} migration(s).`
+            );
         }
     } catch (error) {
         console.error("Migration failed:", error.message);

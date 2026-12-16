@@ -1,7 +1,7 @@
 
 const pool = require("../config/db");
 
-// Optional fields supported by FitCheck
+// Optional fields supported by FitCheck.
 const optionalFields = [
     "description",
     "work_mode",
@@ -9,10 +9,26 @@ const optionalFields = [
     "stipend_currency",
     "application_url",
     "source_url",
-    "application_deadline"
+    "application_deadline",
+    "minimum_cgpa",
+    "cgpa_scale",
+    "eligible_degrees",
+    "eligible_branches",
+    "required_skills",
+    "preferred_skills",
+    "eligible_graduation_years"
 ];
 
-// Fields allowed during PATCH updates
+// Fields stored as JSON in MySQL.
+const jsonFields = [
+    "eligible_degrees",
+    "eligible_branches",
+    "required_skills",
+    "preferred_skills",
+    "eligible_graduation_years"
+];
+
+// Fields allowed during PATCH updates.
 const allowedUpdateFields = [
     "company",
     "role",
@@ -20,8 +36,20 @@ const allowedUpdateFields = [
     ...optionalFields
 ];
 
-// GET all internships with pagination
+// Convert JSON fields into strings for MySQL JSON columns.
+const serializeValue = (field, value) => {
+    if (value === undefined || value === "") {
+        return null;
+    }
 
+    if (jsonFields.includes(field) && value !== null) {
+        return JSON.stringify(value);
+    }
+
+    return value;
+};
+
+// GET all internships with pagination.
 const getAllInternships = async (
     page = 1,
     limit = 10,
@@ -59,8 +87,7 @@ const getAllInternships = async (
     };
 };
 
-
-// GET internship by ID
+// GET internship by ID.
 const getInternshipById = async (id) => {
     const [rows] = await pool.execute(
         "SELECT * FROM internships WHERE id = ?",
@@ -70,9 +97,7 @@ const getInternshipById = async (id) => {
     return rows[0] || null;
 };
 
-// SEARCH internships
-
-
+// SEARCH internships.
 const searchInternships = async (
     filters,
     page = 1,
@@ -166,48 +191,35 @@ const searchInternships = async (
     };
 };
 
-
-
-// CREATE internship
+// CREATE internship.
 const createInternship = async (data) => {
-    const company = data.company.trim();
-    const role = data.role.trim();
-    const location = data.location.trim();
+    const fields = [
+        "company",
+        "role",
+        "location",
+        ...optionalFields
+    ];
 
-    const optionalValues = optionalFields.map(field => {
-        const value = data[field];
+    const values = fields.map(field => {
+        if (field === "company" || field === "role" || field === "location") {
+            return data[field].trim();
+        }
 
-        return value === undefined || value === ""
-            ? null
-            : value;
+        return serializeValue(field, data[field]);
     });
 
+    const placeholders = fields.map(() => "?").join(", ");
+
     const [result] = await pool.execute(
-        `INSERT INTO internships (
-            company,
-            role,
-            location,
-            description,
-            work_mode,
-            stipend_amount,
-            stipend_currency,
-            application_url,
-            source_url,
-            application_deadline
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-            company,
-            role,
-            location,
-            ...optionalValues
-        ]
+        `INSERT INTO internships (${fields.join(", ")})
+         VALUES (${placeholders})`,
+        values
     );
 
     return await getInternshipById(result.insertId);
 };
 
-// DELETE internship
+// DELETE internship.
 const deleteInternship = async (id) => {
     const internship = await getInternshipById(id);
 
@@ -223,7 +235,7 @@ const deleteInternship = async (id) => {
     return internship;
 };
 
-// PATCH update selected internship fields
+// PATCH update selected internship fields.
 const updateInternship = async (id, updates) => {
     const internship = await getInternshipById(id);
 
@@ -259,7 +271,16 @@ const updateInternship = async (id, updates) => {
         .map(field => `${field} = ?`)
         .join(", ");
 
-    const values = fields.map(field => updates[field]);
+    const values = fields.map(field => {
+        if (
+            ["company", "role", "location"].includes(field) &&
+            typeof updates[field] === "string"
+        ) {
+            return updates[field].trim();
+        }
+
+        return serializeValue(field, updates[field]);
+    });
 
     values.push(id);
 
@@ -273,7 +294,7 @@ const updateInternship = async (id, updates) => {
     return await getInternshipById(id);
 };
 
-// PUT replace entire internship
+// PUT replace entire internship.
 const replaceInternship = async (id, data) => {
     const internship = await getInternshipById(id);
 
@@ -281,34 +302,32 @@ const replaceInternship = async (id, data) => {
         return null;
     }
 
-    const optionalValues = optionalFields.map(field => {
-        const value = data[field];
+    const fields = [
+        "company",
+        "role",
+        "location",
+        ...optionalFields
+    ];
 
-        return value === undefined || value === ""
-            ? null
-            : value;
+    const assignments = fields
+        .map(field => `${field} = ?`)
+        .join(", ");
+
+    const values = fields.map(field => {
+        if (["company", "role", "location"].includes(field)) {
+            return data[field].trim();
+        }
+
+        return serializeValue(field, data[field]);
     });
+
+    values.push(id);
 
     await pool.execute(
         `UPDATE internships
-         SET company = ?,
-             role = ?,
-             location = ?,
-             description = ?,
-             work_mode = ?,
-             stipend_amount = ?,
-             stipend_currency = ?,
-             application_url = ?,
-             source_url = ?,
-             application_deadline = ?
+         SET ${assignments}
          WHERE id = ?`,
-        [
-            data.company.trim(),
-            data.role.trim(),
-            data.location.trim(),
-            ...optionalValues,
-            id
-        ]
+        values
     );
 
     return await getInternshipById(id);
@@ -323,4 +342,3 @@ module.exports = {
     updateInternship,
     replaceInternship
 };
-

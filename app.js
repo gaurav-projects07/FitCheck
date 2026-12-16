@@ -1,6 +1,9 @@
 
 const express = require("express");
 const internshipRoutes = require("./routes/internshipRoutes");
+const authRoutes = require("./routes/authRoutes");
+const studentProfileRoutes = require("./routes/studentProfileRoutes");
+const applicationRoutes = require("./routes/applicationRoutes");
 const logger = require("./config/logger");
 const errorHandler = require("./middleware/errorHandler");
 
@@ -41,6 +44,15 @@ app.use((req, res, next) => {
 
 // Swagger API documentation
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+// Authentication routes
+app.use("/api/auth", authRoutes);
+
+// Student profile routes
+app.use("/api/profile", studentProfileRoutes);
+
+// Application tracking routes
+app.use("/api/applications", applicationRoutes);
 
 // Internship routes
 app.use("/api", internshipRoutes);

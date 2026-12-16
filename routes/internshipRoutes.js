@@ -1,6 +1,8 @@
 
 const express = require("express");
 const internshipController = require("../controllers/internshipController");
+const eligibilityController = require("../controllers/eligibilityController");
+const authenticateToken = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -86,6 +88,40 @@ router.get("/internships", internshipController.getAllInternships);
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.get("/internships/:id", internshipController.getInternshipById);
+
+
+/**
+ * @swagger
+ * /api/internships/{id}/eligibility:
+ *   get:
+ *     summary: Check student eligibility for an internship
+ *     description: Calculate eligibility using the authenticated student's profile and the internship's requirements.
+ *     tags: [Eligibility]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *         description: Internship ID.
+ *     responses:
+ *       200:
+ *         description: Eligibility calculated successfully.
+ *       400:
+ *         description: Invalid internship ID.
+ *       401:
+ *         description: Authentication token is missing or invalid.
+ *       404:
+ *         description: Internship or student profile not found.
+ */
+router.get(
+    "/internships/:id/eligibility",
+    authenticateToken,
+    eligibilityController.checkEligibility
+);
 
 
 /**

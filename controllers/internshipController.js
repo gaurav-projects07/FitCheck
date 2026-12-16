@@ -1,8 +1,7 @@
 
 const internshipService = require("../services/internshipService");
 
-const requiredFields = ["company", "role", "location"];
-
+// Optional fields supported by FitCheck.
 const optionalFields = [
     "description",
     "work_mode",
@@ -10,127 +9,55 @@ const optionalFields = [
     "stipend_currency",
     "application_url",
     "source_url",
-    "application_deadline"
+    "application_deadline",
+    "minimum_cgpa",
+    "cgpa_scale",
+    "eligible_degrees",
+    "eligible_branches",
+    "required_skills",
+    "preferred_skills",
+    "eligible_graduation_years"
 ];
 
-const allowedFields = [...requiredFields, ...optionalFields];
+const allowedFields = [
+    "company",
+    "role",
+    "location",
+    ...optionalFields
+];
 
-const allowedWorkModes = ["Remote", "Hybrid", "On-site"];
+const eligibilityArrayFields = [
+    "eligible_degrees",
+    "eligible_branches",
+    "required_skills",
+    "preferred_skills"
+];
 
-// Validate required fields for POST and PUT
-const validateRequiredFields = (data) => {
-    for (const field of requiredFields) {
-        if (
-            typeof data[field] !== "string" ||
-            !data[field].trim()
-        ) {
-            return "Company, role and location must be valid non-empty strings";
-        }
-
-        // Remove unnecessary spaces around required values
-        data[field] = data[field].trim();
-    }
-
-    return null;
+const isValidId = (id) => {
+    return /^\d+$/.test(String(id)) && Number(id) > 0;
 };
 
-// Validate optional fields
-const validateOptionalFields = (data) => {
-    for (const field of optionalFields) {
-        if (!(field in data)) {
-            continue;
-        }
+const validatePagination = (page, limit) => {
+    const parsedPage = Number(page);
+    const parsedLimit = Number(limit);
 
-        const value = data[field];
-
-        if (value === null) {
-            continue;
-        }
-
-        if (
-            field === "description" ||
-            field === "application_url" ||
-            field === "source_url"
-        ) {
-            if (typeof value !== "string") {
-                return `${field} must be a string or null`;
-            }
-
-            data[field] = value.trim() || null;
-
-            if (
-                (field === "application_url" || field === "source_url") &&
-                data[field] !== null
-            ) {
-                try {
-                    const parsedUrl = new URL(data[field]);
-
-                    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-                        return `${field} must be a valid HTTP or HTTPS URL`;
-                    }
-                } catch {
-                    return `${field} must be a valid URL`;
-                }
-            }
-        }
-
-        if (field === "work_mode") {
-            if (
-                typeof value !== "string" ||
-                !allowedWorkModes.includes(value)
-            ) {
-                return "work_mode must be Remote, Hybrid or On-site";
-            }
-        }
-
-        if (field === "stipend_amount") {
-            if (
-                typeof value !== "number" ||
-                !Number.isFinite(value) ||
-                value < 0 ||
-                value > 99999999.99
-            ) {
-                return "stipend_amount must be a non-negative number within the supported range, or null";
-            }
-
-            if (!/^\d+(\.\d{1,2})?$/.test(String(value))) {
-                return "stipend_amount can have at most 2 decimal places";
-            }
-        }
-
-        if (field === "stipend_currency") {
-            if (
-                typeof value !== "string" ||
-                !/^[A-Z]{3}$/.test(value)
-            ) {
-                return "stipend_currency must be a 3-letter uppercase currency code";
-            }
-        }
-
-        if (field === "application_deadline") {
-            if (
-                typeof value !== "string" ||
-                !/^\d{4}-\d{2}-\d{2}$/.test(value)
-            ) {
-                return "application_deadline must use YYYY-MM-DD format";
-            }
-
-            const date = new Date(`${value}T00:00:00.000Z`);
-
-            if (
-                Number.isNaN(date.getTime()) ||
-                date.toISOString().slice(0, 10) !== value
-            ) {
-                return "application_deadline must be a valid calendar date";
-            }
-        }
+    if (
+        !Number.isInteger(parsedPage) ||
+        parsedPage < 1 ||
+        !Number.isInteger(parsedLimit) ||
+        parsedLimit < 1 ||
+        parsedLimit > 100
+    ) {
+        return null;
     }
 
-    return null;
+    return {
+        page: parsedPage,
+        limit: parsedLimit
+    };
 };
 
-// Validate request body
-const validateBody = (body) => {
+const validateRequestBody = (body) => {
     if (
         !body ||
         typeof body !== "object" ||
@@ -139,414 +66,646 @@ const validateBody = (body) => {
         return "Request body must be a valid JSON object";
     }
 
+    const invalidFields = Object.keys(body).filter(
+        field => !allowedFields.includes(field)
+    );
+
+    if (invalidFields.length > 0) {
+        return `Invalid field(s): ${invalidFields.join(", ")}`;
+    }
+
     return null;
 };
 
-// Validate internship ID
-const validateInternshipId = (id) => {
-    const internshipId = Number(id);
+const validateRequiredFields = (data) => {
+    const requiredFields = ["company", "role", "location"];
 
-    if (!Number.isInteger(internshipId) || internshipId <= 0) {
-        return null;
-    }
-
-    return internshipId;
-};
-
-// GET all internships with pagination
-const getAllInternships = async (req, res) => {
-    const page = Number(req.query.page ?? 1);
-    const limit = Number(req.query.limit ?? 10);
-    const sortBy = req.query.sortBy ?? "newest";
-
-    if (
-        !Number.isInteger(page) ||
-        page < 1 ||
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 100
-    ) {
-        return res.status(400).json({
-            message: "page must be a positive integer and limit must be between 1 and 100"
-        });
-    }
-
-    const allowedSortOptions = ["newest", "company", "stipend"];
-
-    if (!allowedSortOptions.includes(sortBy)) {
-        return res.status(400).json({
-            message: "Invalid sortBy value. Allowed values: newest, company, stipend"
-        });
-    }
-
-    const result = await internshipService.getAllInternships(
-        page,
-        limit,
-        sortBy
+    const valid = requiredFields.every(
+        field =>
+            typeof data[field] === "string" &&
+            data[field].trim().length > 0
     );
 
-    res.json(result);
+    if (!valid) {
+        return "Company, role and location must be valid non-empty strings";
+    }
+
+    return null;
 };
 
-// GET internship by ID
-const getInternshipById = async (req, res) => {
-    const internshipId = validateInternshipId(req.params.id);
-
-    if (!internshipId) {
-        return res.status(400).json({
-            message: "Invalid internship ID"
-        });
+const trimRequiredFields = (data) => {
+    for (const field of ["company", "role", "location"]) {
+        if (typeof data[field] === "string") {
+            data[field] = data[field].trim();
+        }
     }
-
-    const internship = await internshipService.getInternshipById(
-        internshipId
-    );
-
-    if (!internship) {
-        return res.status(404).json({
-            message: "Internship not found"
-        });
-    }
-
-    res.json(internship);
 };
 
-// SEARCH internships
-const searchInternships = async (req, res) => {
-    const page = Number(req.query.page ?? 1);
-    const limit = Number(req.query.limit ?? 10);
-    const sortBy = req.query.sortBy ?? "newest";
-
-    const { location, company, work_mode, stipend_type } = req.query;
-
-    const minStipend =
-        req.query.min_stipend !== undefined
-            ? Number(req.query.min_stipend)
-            : undefined;
-
-    const maxStipend =
-        req.query.max_stipend !== undefined
-            ? Number(req.query.max_stipend)
-            : undefined;
-
-    // Validate pagination
+const validateOptionalFields = (data) => {
     if (
-        !Number.isInteger(page) ||
-        page < 1 ||
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 100
+        data.description !== undefined &&
+        data.description !== null &&
+        typeof data.description !== "string"
     ) {
-        return res.status(400).json({
-            message: "page must be a positive integer and limit must be between 1 and 100"
-        });
+        return "description must be a string";
     }
 
-    // Validate sorting
-    const allowedSortOptions = ["newest", "company", "stipend"];
-
-    if (!allowedSortOptions.includes(sortBy)) {
-        return res.status(400).json({
-            message: "Invalid sortBy value. Allowed values: newest, company, stipend"
-        });
-    }
-
-    // Validate work mode
     if (
-        work_mode !== undefined &&
-        !allowedWorkModes.includes(work_mode)
+        data.work_mode !== undefined &&
+        data.work_mode !== null &&
+        !["Remote", "Hybrid", "On-site"].includes(data.work_mode)
     ) {
-        return res.status(400).json({
-            message: "Invalid work_mode value"
-        });
+        return "work_mode must be Remote, Hybrid or On-site";
     }
 
-    // Validate stipend type
     if (
-        stipend_type !== undefined &&
-        !["paid", "unpaid"].includes(stipend_type)
+        data.stipend_amount !== undefined &&
+        data.stipend_amount !== null
     ) {
-        return res.status(400).json({
-            message: "stipend_type must be paid or unpaid"
-        });
+        if (
+            data.stipend_amount === "" ||
+            !Number.isFinite(Number(data.stipend_amount)) ||
+            Number(data.stipend_amount) < 0
+        ) {
+            return "stipend_amount must be a non-negative number";
+        }
+
+        data.stipend_amount = Number(data.stipend_amount);
     }
 
-    // Validate minimum stipend
     if (
-        req.query.min_stipend !== undefined &&
+        data.stipend_currency !== undefined &&
+        data.stipend_currency !== null &&
         (
-            req.query.min_stipend.trim() === "" ||
-            !Number.isFinite(minStipend) ||
-            minStipend < 0
+            typeof data.stipend_currency !== "string" ||
+            !/^[A-Z]{3}$/.test(data.stipend_currency)
         )
     ) {
-        return res.status(400).json({
-            message: "min_stipend must be a non-negative number"
-        });
+        return "stipend_currency must be a valid three-letter uppercase currency code";
     }
 
-    // Validate maximum stipend
+    for (const field of ["application_url", "source_url"]) {
+        if (
+            data[field] !== undefined &&
+            data[field] !== null &&
+            data[field] !== ""
+        ) {
+            if (typeof data[field] !== "string") {
+                return `${field} must be a valid URL`;
+            }
+
+            try {
+                const url = new URL(data[field]);
+
+                if (!["http:", "https:"].includes(url.protocol)) {
+                    return `${field} must be a valid URL`;
+                }
+            } catch {
+                return `${field} must be a valid URL`;
+            }
+        }
+    }
+
     if (
-        req.query.max_stipend !== undefined &&
-        (
-            req.query.max_stipend.trim() === "" ||
-            !Number.isFinite(maxStipend) ||
-            maxStipend < 0
-        )
+        data.application_deadline !== undefined &&
+        data.application_deadline !== null &&
+        data.application_deadline !== ""
     ) {
-        return res.status(400).json({
-            message: "max_stipend must be a non-negative number"
-        });
+        const date = data.application_deadline;
+
+        if (
+            typeof date !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            Number.isNaN(Date.parse(date)) ||
+            new Date(date).toISOString().slice(0, 10) !== date
+        ) {
+            return "application_deadline must be a valid date in YYYY-MM-DD format";
+        }
     }
 
-    // Minimum stipend cannot exceed maximum stipend
+    return null;
+};
+
+const validateEligibilityFields = (data, existingData = {}) => {
+    const mergedData = {
+        ...existingData,
+        ...data
+    };
+
     if (
-        minStipend !== undefined &&
-        maxStipend !== undefined &&
-        minStipend > maxStipend
+        data.minimum_cgpa !== undefined &&
+        data.minimum_cgpa !== null
     ) {
-        return res.status(400).json({
-            message: "min_stipend cannot be greater than max_stipend"
-        });
+        const cgpa = Number(data.minimum_cgpa);
+
+        if (
+            data.minimum_cgpa === "" ||
+            !Number.isFinite(cgpa) ||
+            cgpa < 0 ||
+            cgpa > 10
+        ) {
+            return "minimum_cgpa must be a number between 0 and 10";
+        }
+
+        data.minimum_cgpa = cgpa;
     }
 
-    // Fetch filtered internships
-    const result = await internshipService.searchInternships(
-        {
+    if (
+        data.cgpa_scale !== undefined &&
+        data.cgpa_scale !== null
+    ) {
+        const scale = Number(data.cgpa_scale);
+
+        if (![4, 10].includes(scale)) {
+            return "cgpa_scale must be either 4 or 10";
+        }
+
+        data.cgpa_scale = scale;
+    }
+
+    const minimumCgpa =
+        mergedData.minimum_cgpa === null ||
+        mergedData.minimum_cgpa === undefined
+            ? null
+            : Number(mergedData.minimum_cgpa);
+
+    const cgpaScale =
+        mergedData.cgpa_scale === null ||
+        mergedData.cgpa_scale === undefined
+            ? null
+            : Number(mergedData.cgpa_scale);
+
+    if (minimumCgpa !== null) {
+        if (![4, 10].includes(cgpaScale)) {
+            return "cgpa_scale is required and must be either 4 or 10 when minimum_cgpa is provided";
+        }
+
+        if (minimumCgpa > cgpaScale) {
+            return "minimum_cgpa cannot exceed cgpa_scale";
+        }
+    }
+
+    for (const field of eligibilityArrayFields) {
+        if (data[field] === undefined || data[field] === null) {
+            continue;
+        }
+
+        if (!Array.isArray(data[field])) {
+            return `${field} must be an array`;
+        }
+
+        if (
+            !data[field].every(
+                value =>
+                    typeof value === "string" &&
+                    value.trim().length > 0
+            )
+        ) {
+            return `${field} must contain only non-empty strings`;
+        }
+
+        data[field] = data[field].map(value => value.trim());
+    }
+
+    if (
+        data.eligible_graduation_years !== undefined &&
+        data.eligible_graduation_years !== null
+    ) {
+        if (!Array.isArray(data.eligible_graduation_years)) {
+            return "eligible_graduation_years must be an array";
+        }
+
+        if (
+            !data.eligible_graduation_years.every(
+                year =>
+                    Number.isInteger(year) &&
+                    year >= 2000 &&
+                    year <= 2100
+            )
+        ) {
+            return "eligible_graduation_years must contain valid years between 2000 and 2100";
+        }
+    }
+
+    return null;
+};
+
+// GET all internships.
+const getAllInternships = async (req, res, next) => {
+    try {
+        const pagination = validatePagination(
+            req.query.page === undefined ? 1 : req.query.page,
+            req.query.limit === undefined ? 10 : req.query.limit
+        );
+
+        if (!pagination) {
+            return res.status(400).json({
+                message: "Invalid pagination parameters"
+            });
+        }
+
+        const sortBy = req.query.sortBy || "newest";
+
+        if (!["newest", "company", "stipend"].includes(sortBy)) {
+            return res.status(400).json({
+                message: "Invalid sortBy value"
+            });
+        }
+
+        const result = await internshipService.getAllInternships(
+            pagination.page,
+            pagination.limit,
+            sortBy
+        );
+
+        return res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
+// GET internship by ID.
+const getInternshipById = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                message: "Invalid internship ID"
+            });
+        }
+
+        const internship = await internshipService.getInternshipById(
+            Number(id)
+        );
+
+        if (!internship) {
+            return res.status(404).json({
+                message: "Internship not found"
+            });
+        }
+
+        return res.status(200).json(internship);
+    } catch (error) {
+        next(error);
+    }
+};
+
+// SEARCH internships.
+const searchInternships = async (req, res, next) => {
+    try {
+        const {
             location,
             company,
             work_mode,
             stipend_type,
-            min_stipend: minStipend,
-            max_stipend: maxStipend
-        },
-        page,
-        limit,
-        sortBy
-    );
+            min_stipend,
+            max_stipend
+        } = req.query;
 
-    // Return results with applied filter metadata
-    res.json({
-        ...result,
-        filters: {
-            location: location ?? null,
-            company: company ?? null,
-            work_mode: work_mode ?? null,
-            stipend_type: stipend_type ?? null,
-            min_stipend: minStipend ?? null,
-            max_stipend: maxStipend ?? null
-        },
-        sortBy
-    });
-};
+        const pagination = validatePagination(
+            req.query.page === undefined ? 1 : req.query.page,
+            req.query.limit === undefined ? 10 : req.query.limit
+        );
 
-// POST create internship
-const createInternship = async (req, res) => {
-    const bodyError = validateBody(req.body);
+        if (!pagination) {
+            return res.status(400).json({
+                message: "Invalid pagination parameters"
+            });
+        }
 
-    if (bodyError) {
-        return res.status(400).json({ message: bodyError });
-    }
+        const sortBy = req.query.sortBy || "newest";
 
-    const invalidFields = Object.keys(req.body).filter(
-        field => !allowedFields.includes(field)
-    );
+        if (!["newest", "company", "stipend"].includes(sortBy)) {
+            return res.status(400).json({
+                message: "Invalid sortBy value"
+            });
+        }
 
-    if (invalidFields.length > 0) {
-        return res.status(400).json({
-            message: `Invalid field(s): ${invalidFields.join(", ")}`
-        });
-    }
+        if (
+            work_mode &&
+            !["Remote", "Hybrid", "On-site"].includes(work_mode)
+        ) {
+            return res.status(400).json({
+                message: "work_mode must be Remote, Hybrid or On-site"
+            });
+        }
 
-    const requiredError = validateRequiredFields(req.body);
+        if (
+            stipend_type &&
+            !["paid", "unpaid"].includes(stipend_type)
+        ) {
+            return res.status(400).json({
+                message: "stipend_type must be paid or unpaid"
+            });
+        }
 
-    if (requiredError) {
-        return res.status(400).json({ message: requiredError });
-    }
+        let parsedMin = null;
+        let parsedMax = null;
 
-    const optionalError = validateOptionalFields(req.body);
+        if (min_stipend !== undefined) {
+            parsedMin = Number(min_stipend);
 
-    if (optionalError) {
-        return res.status(400).json({ message: optionalError });
-    }
-
-    const newInternship = await internshipService.createInternship(
-        req.body
-    );
-
-    res.status(201).json({
-        message: "Internship created successfully!",
-        internship: newInternship
-    });
-};
-
-// DELETE internship
-const deleteInternship = async (req, res) => {
-    const internshipId = validateInternshipId(req.params.id);
-
-    if (!internshipId) {
-        return res.status(400).json({
-            message: "Invalid internship ID"
-        });
-    }
-
-    const deletedInternship = await internshipService.deleteInternship(
-        internshipId
-    );
-
-    if (!deletedInternship) {
-        return res.status(404).json({
-            message: "Internship not found"
-        });
-    }
-
-    res.json({
-        message: "Internship deleted successfully!",
-        internship: deletedInternship
-    });
-};
-
-// PATCH update selected internship fields
-
-const updateInternship = async (req, res) => {
-    const internshipId = validateInternshipId(req.params.id);
-
-    if (!internshipId) {
-        return res.status(400).json({
-            message: "Invalid internship ID"
-        });
-    }
-
-    const bodyError = validateBody(req.body);
-
-    if (bodyError) {
-        return res.status(400).json({
-            message: bodyError
-        });
-    }
-
-    const updates = { ...req.body };
-
-    // ID cannot be updated through PATCH
-    delete updates.id;
-
-    // Reject fields that are not supported
-    const invalidFields = Object.keys(updates).filter(
-        field => !allowedFields.includes(field)
-    );
-
-    if (invalidFields.length > 0) {
-        return res.status(400).json({
-            message: `Invalid field(s): ${invalidFields.join(", ")}`
-        });
-    }
-
-    // PATCH must contain at least one update field
-    if (Object.keys(updates).length === 0) {
-        return res.status(400).json({
-            message: "At least one field is required"
-        });
-    }
-
-    // Validate and trim required fields when provided
-    for (const field of requiredFields) {
-        if (field in updates) {
             if (
-                typeof updates[field] !== "string" ||
-                !updates[field].trim()
+                min_stipend === "" ||
+                !Number.isFinite(parsedMin) ||
+                parsedMin < 0
             ) {
                 return res.status(400).json({
-                    message: `${field} must be a valid non-empty string`
+                    message: "min_stipend must be a non-negative number"
                 });
             }
-
-            updates[field] = updates[field].trim();
         }
-    }
 
-    // Validate optional fields
-    const optionalError = validateOptionalFields(updates);
+        if (max_stipend !== undefined) {
+            parsedMax = Number(max_stipend);
 
-    if (optionalError) {
-        return res.status(400).json({
-            message: optionalError
+            if (
+                max_stipend === "" ||
+                !Number.isFinite(parsedMax) ||
+                parsedMax < 0
+            ) {
+                return res.status(400).json({
+                    message: "max_stipend must be a non-negative number"
+                });
+            }
+        }
+
+        if (
+            parsedMin !== null &&
+            parsedMax !== null &&
+            parsedMin > parsedMax
+        ) {
+            return res.status(400).json({
+                message: "min_stipend cannot be greater than max_stipend"
+            });
+        }
+
+        const responseFilters = {
+            location: location || null,
+            company: company || null,
+            work_mode: work_mode || null,
+            stipend_type: stipend_type || null,
+            min_stipend: parsedMin,
+            max_stipend: parsedMax
+        };
+
+        // Keep unspecified numeric filters undefined for the service.
+        const serviceFilters = {
+            location,
+            company,
+            work_mode,
+            stipend_type,
+            min_stipend: parsedMin === null ? undefined : parsedMin,
+            max_stipend: parsedMax === null ? undefined : parsedMax
+        };
+
+        const result = await internshipService.searchInternships(
+            serviceFilters,
+            pagination.page,
+            pagination.limit,
+            sortBy
+        );
+
+        return res.status(200).json({
+            ...result,
+            filters: responseFilters,
+            sortBy
         });
+    } catch (error) {
+        next(error);
     }
-
-    // Check whether the internship exists
-    const existingInternship =
-        await internshipService.getInternshipById(internshipId);
-
-    if (!existingInternship) {
-        return res.status(404).json({
-            message: "Internship not found"
-        });
-    }
-
-    // Save the updates
-    const updatedInternship =
-        await internshipService.updateInternship(internshipId, updates);
-
-    return res.status(200).json({
-        message: "Internship updated successfully!",
-        internship: updatedInternship
-    });
 };
 
+// CREATE internship.
+const createInternship = async (req, res, next) => {
+    try {
+        const data = { ...req.body };
 
-// PUT replace entire internship
-const replaceInternship = async (req, res) => {
-    const internshipId = validateInternshipId(req.params.id);
+        const bodyError = validateRequestBody(data);
 
-    if (!internshipId) {
-        return res.status(400).json({
-            message: "Invalid internship ID"
+        if (bodyError) {
+            return res.status(400).json({
+                message: bodyError
+            });
+        }
+
+        const requiredError = validateRequiredFields(data);
+
+        if (requiredError) {
+            return res.status(400).json({
+                message: requiredError
+            });
+        }
+
+        trimRequiredFields(data);
+
+        const optionalError = validateOptionalFields(data);
+
+        if (optionalError) {
+            return res.status(400).json({
+                message: optionalError
+            });
+        }
+
+        const eligibilityError = validateEligibilityFields(data);
+
+        if (eligibilityError) {
+            return res.status(400).json({
+                message: eligibilityError
+            });
+        }
+
+        const internship = await internshipService.createInternship(data);
+
+        return res.status(201).json({
+            message: "Internship created successfully!",
+            internship
         });
+    } catch (error) {
+        next(error);
     }
+};
 
-    const bodyError = validateBody(req.body);
+// PATCH internship.
+const updateInternship = async (req, res, next) => {
+    try {
+        const { id } = req.params;
 
-    if (bodyError) {
-        return res.status(400).json({ message: bodyError });
-    }
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                message: "Invalid internship ID"
+            });
+        }
 
-    const invalidFields = Object.keys(req.body).filter(
-        field => field !== "id" && !allowedFields.includes(field)
-    );
+        const data = { ...req.body };
 
-    if (invalidFields.length > 0) {
-        return res.status(400).json({
-            message: `Invalid field(s): ${invalidFields.join(", ")}`
+        const bodyError = validateRequestBody(data);
+
+        if (bodyError) {
+            return res.status(400).json({
+                message: bodyError
+            });
+        }
+
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({
+                message: "At least one field is required"
+            });
+        }
+
+        const existingInternship =
+            await internshipService.getInternshipById(Number(id));
+
+        if (!existingInternship) {
+            return res.status(404).json({
+                message: "Internship not found"
+            });
+        }
+
+        for (const field of ["company", "role", "location"]) {
+            if (data[field] !== undefined) {
+                if (
+                    typeof data[field] !== "string" ||
+                    data[field].trim().length === 0
+                ) {
+                    return res.status(400).json({
+                        message: `${field} must be a valid non-empty string`
+                    });
+                }
+
+                data[field] = data[field].trim();
+            }
+        }
+
+        const optionalError = validateOptionalFields(data);
+
+        if (optionalError) {
+            return res.status(400).json({
+                message: optionalError
+            });
+        }
+
+        const eligibilityError = validateEligibilityFields(
+            data,
+            existingInternship
+        );
+
+        if (eligibilityError) {
+            return res.status(400).json({
+                message: eligibilityError
+            });
+        }
+
+        const internship = await internshipService.updateInternship(
+            Number(id),
+            data
+        );
+
+        return res.status(200).json({
+            message: "Internship updated successfully!",
+            internship
         });
+    } catch (error) {
+        next(error);
     }
+};
 
-    const requiredError = validateRequiredFields(req.body);
+// PUT replace internship.
+const replaceInternship = async (req, res, next) => {
+    try {
+        const { id } = req.params;
 
-    if (requiredError) {
-        return res.status(400).json({ message: requiredError });
-    }
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                message: "Invalid internship ID"
+            });
+        }
 
-    const optionalError = validateOptionalFields(req.body);
+        const data = { ...req.body };
 
-    if (optionalError) {
-        return res.status(400).json({ message: optionalError });
-    }
+        const bodyError = validateRequestBody(data);
 
-    const updatedInternship = await internshipService.replaceInternship(
-        internshipId,
-        req.body
-    );
+        if (bodyError) {
+            return res.status(400).json({
+                message: bodyError
+            });
+        }
 
-    if (!updatedInternship) {
-        return res.status(404).json({
-            message: "Internship not found"
+        const requiredError = validateRequiredFields(data);
+
+        if (requiredError) {
+            return res.status(400).json({
+                message: requiredError
+            });
+        }
+
+        trimRequiredFields(data);
+
+        const optionalError = validateOptionalFields(data);
+
+        if (optionalError) {
+            return res.status(400).json({
+                message: optionalError
+            });
+        }
+
+        const eligibilityError = validateEligibilityFields(data);
+
+        if (eligibilityError) {
+            return res.status(400).json({
+                message: eligibilityError
+            });
+        }
+
+        const internship = await internshipService.replaceInternship(
+            Number(id),
+            data
+        );
+
+        if (!internship) {
+            return res.status(404).json({
+                message: "Internship not found"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Internship replaced successfully!",
+            internship
         });
+    } catch (error) {
+        next(error);
     }
+};
 
-    res.json({
-        message: "Internship replaced successfully!",
-        internship: updatedInternship
-    });
+// DELETE internship.
+const deleteInternship = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                message: "Invalid internship ID"
+            });
+        }
+
+        const internship = await internshipService.deleteInternship(
+            Number(id)
+        );
+
+        if (!internship) {
+            return res.status(404).json({
+                message: "Internship not found"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Internship deleted successfully!",
+            internship
+        });
+    } catch (error) {
+        next(error);
+    }
 };
 
 module.exports = {

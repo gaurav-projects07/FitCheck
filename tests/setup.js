@@ -1,4 +1,5 @@
 const testPool = require("../config/testDb");
+const appPool = require("../config/db");
 
 beforeEach(async () => {
     // Clear previous test data
@@ -27,5 +28,8 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-    await testPool.end();
+    await Promise.all([
+        testPool.end(),
+        appPool.end()
+    ]);
 });

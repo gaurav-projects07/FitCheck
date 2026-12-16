@@ -1,0 +1,2 @@
+ALTER TABLE student_profiles
+ADD COLUMN skills_confirmed BOOLEAN NOT NULL DEFAULT FALSE;
