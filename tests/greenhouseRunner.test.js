@@ -18,7 +18,8 @@ const {
 } = require("../services/collectors/internshipIngestionService");
 
 const {
-    runGreenhouseCollection
+    runGreenhouseCollection,
+    parseArguments
 } = require("../services/collectors/runGreenhouseCollection");
 
 const createBoardResult = (overrides = {}) => ({
@@ -167,5 +168,79 @@ describe("runGreenhouseCollection", () => {
 
         expect(summary.closed).toBe(12);
         expect(summary.failed).toBe(0);
+    });
+
+    test("dry-run fetches and filters internships without database writes or closures", async () => {
+        const summary = await runGreenhouseCollection({
+            dryRun: true
+        });
+
+        expect(fetchGreenhouseBoard).toHaveBeenCalledTimes(6);
+        expect(upsertInternships).not.toHaveBeenCalled();
+        expect(closeMissingInternships).not.toHaveBeenCalled();
+
+        expect(summary.dryRun).toBe(true);
+        expect(summary.closuresEnabled).toBe(false);
+        expect(summary.eligibleForIngestion).toBe(6);
+        expect(summary.inserted).toBe(0);
+        expect(summary.updated).toBe(0);
+        expect(summary.failed).toBe(0);
+        expect(summary.closed).toBe(0);
+        expect(summary.closureSkipped).toBe(6);
+    });
+
+    test("no-closures option ingests internships without closing existing listings", async () => {
+        const summary = await runGreenhouseCollection({
+            closeMissing: false
+        });
+
+        expect(fetchGreenhouseBoard).toHaveBeenCalledTimes(6);
+        expect(upsertInternships).toHaveBeenCalledTimes(6);
+        expect(closeMissingInternships).not.toHaveBeenCalled();
+
+        expect(summary.dryRun).toBe(false);
+        expect(summary.closuresEnabled).toBe(false);
+        expect(summary.inserted).toBe(6);
+        expect(summary.failed).toBe(0);
+        expect(summary.closed).toBe(0);
+        expect(summary.closureSkipped).toBe(6);
+    });
+});
+
+describe("parseArguments", () => {
+    test("uses safe defaults when no arguments are provided", () => {
+        expect(parseArguments([])).toEqual({
+            dryRun: false,
+            closeMissing: true
+        });
+    });
+
+    test("recognizes the dry-run argument", () => {
+        expect(parseArguments(["--dry-run"])).toEqual({
+            dryRun: true,
+            closeMissing: true
+        });
+    });
+
+    test("recognizes the no-closures argument", () => {
+        expect(parseArguments(["--no-closures"])).toEqual({
+            dryRun: false,
+            closeMissing: false
+        });
+    });
+
+    test("supports dry-run and no-closures together", () => {
+        expect(
+            parseArguments(["--dry-run", "--no-closures"])
+        ).toEqual({
+            dryRun: true,
+            closeMissing: false
+        });
+    });
+
+    test("rejects unknown arguments", () => {
+        expect(() => parseArguments(["--force"])).toThrow(
+            "Unknown argument: --force"
+        );
     });
 });

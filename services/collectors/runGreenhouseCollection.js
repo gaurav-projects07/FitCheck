@@ -5,22 +5,33 @@ const {
     fetchGreenhouseBoard
 } = require("./greenhouseCollector");
 
-const {
-    upsertInternships,
-    closeMissingInternships
-} = require("./internshipIngestionService");
-
 const isIndiaLocation = (location) => {
     return /\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata|kochi|ahmedabad)\b/i
         .test(location || "");
 };
 
-const runGreenhouseCollection = async () => {
+const runGreenhouseCollection = async ({
+    dryRun = false,
+    closeMissing = true
+} = {}) => {
+    let upsertInternships;
+    let closeMissingInternships;
+
+    if (!dryRun) {
+        ({
+            upsertInternships,
+            closeMissingInternships
+        } = require("./internshipIngestionService"));
+    }
+
     const summary = {
+        dryRun,
+        closuresEnabled: closeMissing && !dryRun,
         companiesChecked: 0,
         companiesFailed: 0,
         fetched: 0,
         filteredOut: 0,
+        eligibleForIngestion: 0,
         inserted: 0,
         updated: 0,
         failed: 0,
@@ -65,33 +76,50 @@ const runGreenhouseCollection = async () => {
             summary.filteredOut +=
                 boardResult.internships.length - indiaJobs.length;
 
-            const ingestionResult = await upsertInternships(indiaJobs);
+            summary.eligibleForIngestion += indiaJobs.length;
 
-            summary.inserted += ingestionResult.inserted;
-            summary.updated += ingestionResult.updated;
-            summary.failed += ingestionResult.failed;
+            let ingestionResult = {
+                inserted: 0,
+                updated: 0,
+                failed: 0,
+                errors: []
+            };
 
             let closureResult = { closed: 0 };
             let closureSkipped = false;
 
-            // Never close listings when any internship failed ingestion.
-            if (ingestionResult.failed === 0) {
-                closureResult = await closeMissingInternships(
-                    "greenhouse",
-                    boardResult.boardToken,
-                    eligibleJobIds
-                );
-
-                summary.closed += closureResult.closed;
-            } else {
+            if (dryRun) {
                 closureSkipped = true;
                 summary.closureSkipped++;
+            } else {
+                ingestionResult = await upsertInternships(indiaJobs);
+
+                summary.inserted += ingestionResult.inserted;
+                summary.updated += ingestionResult.updated;
+                summary.failed += ingestionResult.failed;
+
+                if (ingestionResult.failed > 0) {
+                    closureSkipped = true;
+                    summary.closureSkipped++;
+                } else if (!closeMissing) {
+                    closureSkipped = true;
+                    summary.closureSkipped++;
+                } else {
+                    closureResult = await closeMissingInternships(
+                        "greenhouse",
+                        boardResult.boardToken,
+                        eligibleJobIds
+                    );
+
+                    summary.closed += closureResult.closed;
+                }
             }
 
             summary.companyResults.push({
                 company: board.companyName,
                 fetched: boardResult.internships.length,
                 indiaInternships: indiaJobs.length,
+                eligibleForIngestion: indiaJobs.length,
                 inserted: ingestionResult.inserted,
                 updated: ingestionResult.updated,
                 failed: ingestionResult.failed,
@@ -114,24 +142,55 @@ const runGreenhouseCollection = async () => {
     return summary;
 };
 
-if (require.main === module) {
-    const pool = require("../../config/db");
+const parseArguments = (args) => {
+    const options = {
+        dryRun: false,
+        closeMissing: true
+    };
 
-    runGreenhouseCollection()
-        .then(summary => {
+    for (const arg of args) {
+        if (arg === "--dry-run") {
+            options.dryRun = true;
+        } else if (arg === "--no-closures") {
+            options.closeMissing = false;
+        } else {
+            throw new Error(`Unknown argument: ${arg}`);
+        }
+    }
+
+    return options;
+};
+
+if (require.main === module) {
+    const main = async () => {
+        let pool;
+
+        try {
+            const options = parseArguments(process.argv.slice(2));
+
+            if (!options.dryRun) {
+                pool = require("../../config/db");
+            }
+
+            const summary = await runGreenhouseCollection(options);
+
             console.log("\nGREENHOUSE COLLECTION SUMMARY\n");
             console.dir(summary, { depth: null });
-        })
-        .catch(error => {
+        } catch (error) {
             console.error("Collection failed:", error.message);
             process.exitCode = 1;
-        })
-        .finally(async () => {
-            await pool.end();
-        });
+        } finally {
+            if (pool) {
+                await pool.end();
+            }
+        }
+    };
+
+    main();
 }
 
 module.exports = {
     runGreenhouseCollection,
-    isIndiaLocation
+    isIndiaLocation,
+    parseArguments
 };
