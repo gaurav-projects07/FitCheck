@@ -19,3 +19,5 @@ linux-practicenotes.txt
 # Application logs
 logs/
 *.log
+# Production database backups
+/backups/
