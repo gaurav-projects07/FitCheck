@@ -1,3 +1,4 @@
+
 const {
     fetchGreenhouseBoard,
     classifyJobCategory,
@@ -187,35 +188,62 @@ describe("classifyJobCategory", () => {
         ["Frontend Engineering Intern", "software_engineering"],
         ["Full Stack Developer Intern", "software_engineering"],
         ["DevOps Intern", "software_engineering"],
+
         ["Machine Learning Intern", "data_ai"],
         ["Data Science Intern", "data_ai"],
         ["AI Research Intern", "data_ai"],
         ["Data Engineer Intern", "data_ai"],
+
         ["Cybersecurity Intern", "cybersecurity"],
         ["Security Analyst Intern", "cybersecurity"],
         ["Penetration Testing Intern", "cybersecurity"],
+
         ["Robotics Intern", "hardware_embedded"],
         ["Embedded Systems Intern", "hardware_embedded"],
         ["Firmware Engineering Intern", "hardware_embedded"],
-        ["Product Management Intern", "product_design"],
+        ["Hardware Intern - Robotics & AI", "hardware_embedded"],
+        ["Quality Check Intern - Hardware", "hardware_embedded"],
+
         ["UX Designer Intern", "product_design"],
         ["Product Design Intern", "product_design"],
+        ["Product Designer Intern", "product_design"],
+
+        ["Product Management Intern", "business_operations"],
+        ["Inventory Management Intern", "business_operations"],
         ["HR Intern", "business_operations"],
         ["Marketing Intern", "business_operations"],
         ["Finance Intern", "business_operations"],
         ["Operations Management Intern", "business_operations"],
-        ["Research Intern", "uncategorized"]
+
+        ["Research Intern", "uncategorized"],
+        ["Trainer Intern", "uncategorized"]
     ])("classifies %s as %s", (title, expectedCategory) => {
         expect(classifyJobCategory(title, "")).toBe(expectedCategory);
     });
 
-    test("classifies a role using its description when the title is generic", () => {
+    test("classifies a generic title using its description", () => {
         expect(
             classifyJobCategory(
                 "Engineering Intern",
                 "Work on machine learning models and deep learning systems."
             )
         ).toBe("data_ai");
+    });
+
+    test("does not let unrelated description keywords override a specific role", () => {
+        expect(
+            classifyJobCategory(
+                "Trainer Intern",
+                "Work with AI, machine learning, robotics and software systems."
+            )
+        ).toBe("uncategorized");
+
+        expect(
+            classifyJobCategory(
+                "Inventory Management Intern",
+                "Help maintain AI-powered inventory systems."
+            )
+        ).toBe("business_operations");
     });
 
     test("returns uncategorized for missing or unrelated information", () => {
@@ -248,11 +276,11 @@ describe("classifyJobCategory", () => {
 
 describe("extractStipend", () => {
     test.each([
-        ["INR symbol", "₹50,000 per month", 50000, "INR"],
+        ["INR symbol", "\u20B950,000 per month", 50000, "INR"],
         ["USD code", "USD 1,000 per month", 1000, "USD"],
-        ["EUR symbol", "€1,000 per month", 1000, "EUR"],
-        ["GBP symbol", "£1,000 per month", 1000, "GBP"],
-        ["JPY symbol", "¥100,000 per month", 100000, "JPY"]
+        ["EUR symbol", "\u20AC1,000 per month", 1000, "EUR"],
+        ["GBP symbol", "\u00A31,000 per month", 1000, "GBP"],
+        ["JPY symbol", "\u00A5100,000 per month", 100000, "JPY"]
     ])("extracts %s correctly", (label, description, amount, currency) => {
         expect(extractStipend("Intern", description)).toEqual({
             stipend_amount: amount,
@@ -261,7 +289,7 @@ describe("extractStipend", () => {
     });
 
     test.each([
-        ["a stipend range", "€1,000 - €2,000 per month"],
+        ["a stipend range", "\u20AC1,000 - \u20AC2,000 per month"],
         ["an hourly rate", "USD 25 per hour"],
         ["a weekly rate", "USD 500 per week"],
         ["a yearly rate", "USD 50,000 per year"],

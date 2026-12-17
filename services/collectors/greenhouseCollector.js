@@ -5,18 +5,21 @@ const GREENHOUSE_API_BASE_URL =
 const INTERNSHIP_TITLE_PATTERN =
     /\b(intern(ship)?|co[\s-]?op|working student|student internship)\b/i;
 
+const GENERIC_JOB_TITLE_PATTERN =
+    /^(?:(?:engineering|technical|research|student|technology)\s+)?intern(ship)?$/i;
+
 const JOB_CATEGORY_PATTERNS = [
     {
         category: "cybersecurity",
         pattern: /\b(cyber\s?security|information security|application security|product security|security engineer|security analyst|security[\s-]?(?:software|systems?|platform|application|product)?\s*(?:engineer|developer)|software\s+security|security research|penetration testing|penetration tester|vulnerability research|threat intelligence|soc analyst)\b/i
     },
     {
-        category: "data_ai",
-        pattern: /\b(machine learning|deep learning|artificial intelligence|\bai\b|data science|data scientist|data engineer|analytics engineer|data analyst|business intelligence|computer vision|nlp|natural language processing|generative ai|llm|large language model|research scientist|research engineer)\b/i
+        category: "hardware_embedded",
+        pattern: /\b(embedded systems?|firmware|robotics|robotic|vlsi|asic|fpga|hardware(?:\s+(?:engineer|engineering|intern|technician|design|validation|test|systems?))?|electrical engineer|electronics engineer|chip design|semiconductor|iot|internet of things|mechatronics|silicon design)\b/i
     },
     {
-        category: "hardware_embedded",
-        pattern: /\b(embedded systems?|firmware|robotics|robotic|vlsi|asic|fpga|hardware engineer|electrical engineer|electronics engineer|chip design|semiconductor|iot|internet of things|mechatronics|hardware validation|silicon design)\b/i
+        category: "data_ai",
+        pattern: /\b(machine learning|deep learning|artificial intelligence|\bai\b|data science|data scientist|data engineer|analytics engineer|data analyst|business intelligence|computer vision|nlp|natural language processing|generative ai|llm|large language model|research scientist|research engineer)\b/i
     },
     {
         category: "software_engineering",
@@ -24,11 +27,11 @@ const JOB_CATEGORY_PATTERNS = [
     },
     {
         category: "product_design",
-        pattern: /\b(product manager|product management|product designer|product design|ui\/ux|ux designer|ui designer|user experience|user interface|interaction designer|visual designer|graphic designer)\b/i
+        pattern: /\b(product designer|product design|ui\/ux|ux designer|ui designer|user experience|user interface|interaction designer|visual designer|graphic designer)\b/i
     },
     {
         category: "business_operations",
-        pattern: /\b(human resources|hr intern|recruiter|recruitment|talent acquisition|sales|marketing|business development|operations|finance|accounting|legal|customer success|customer support|public relations|communications|supply chain|procurement|administration)\b/i
+        pattern: /\b(product manager|product management|human resources|hr intern|recruiter|recruitment|talent acquisition|sales|marketing|business development|inventory management|operations|finance|accounting|legal|customer success|customer support|public relations|communications|supply chain|procurement|administration)\b/i
     }
 ];
 
@@ -95,10 +98,14 @@ const htmlToText = (html) => {
 };
 
 const classifyJobCategory = (title, description) => {
-    const normalizedTitle = title || "";
-    const normalizedDescription = description || "";
+    const normalizedTitle =
+        typeof title === "string" ? title.trim() : "";
+
+    const normalizedDescription =
+        typeof description === "string" ? description : "";
 
     // Specific technical categories take priority over software engineering.
+    // Hardware is checked before data/AI because a hardware role may mention AI.
     for (const rule of JOB_CATEGORY_PATTERNS) {
         if (
             rule.category !== "software_engineering" &&
@@ -116,11 +123,14 @@ const classifyJobCategory = (title, description) => {
         return "software_engineering";
     }
 
-    const combinedText =
-        `${normalizedTitle}\n${normalizedDescription}`;
+    // Description-based classification is only appropriate when the title
+    // does not identify a specific job function.
+    if (!GENERIC_JOB_TITLE_PATTERN.test(normalizedTitle)) {
+        return "uncategorized";
+    }
 
     for (const rule of JOB_CATEGORY_PATTERNS) {
-        if (rule.pattern.test(combinedText)) {
+        if (rule.pattern.test(normalizedDescription)) {
             return rule.category;
         }
     }
