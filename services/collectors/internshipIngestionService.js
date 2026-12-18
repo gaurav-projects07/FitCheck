@@ -14,6 +14,14 @@ const SUPPORTED_JOB_CATEGORIES = [
     "uncategorized"
 ];
 
+const ELIGIBILITY_ARRAY_FIELDS = [
+    "eligible_degrees",
+    "eligible_branches",
+    "required_skills",
+    "preferred_skills",
+    "eligible_graduation_years"
+];
+
 const formatDatabaseDateTime = (value) => {
     const date = value instanceof Date
         ? value
@@ -24,6 +32,59 @@ const formatDatabaseDateTime = (value) => {
     }
 
     return date.toISOString().slice(0, 19).replace("T", " ");
+};
+
+const validateEligibilityArray = (value, field) => {
+    if (value === null || value === undefined) {
+        return null;
+    }
+
+    if (
+        !Array.isArray(value) ||
+        !value.every(item =>
+            typeof item === "string" ||
+            typeof item === "number"
+        )
+    ) {
+        throw new Error(
+            `Invalid ${field}: expected an array of strings or numbers`
+        );
+    }
+
+    return value;
+};
+
+const validateCgpaRequirement = (internship) => {
+    const minimumCgpa = internship.minimum_cgpa;
+    const cgpaScale = internship.cgpa_scale;
+
+    if (
+        minimumCgpa === null ||
+        minimumCgpa === undefined
+    ) {
+        if (cgpaScale !== null && cgpaScale !== undefined) {
+            throw new Error(
+                "CGPA scale cannot be provided without a minimum CGPA"
+            );
+        }
+
+        return;
+    }
+
+    const minimum = Number(minimumCgpa);
+    const scale = Number(cgpaScale);
+
+    if (
+        !Number.isFinite(minimum) ||
+        !Number.isFinite(scale) ||
+        minimum <= 0 ||
+        scale <= 0 ||
+        minimum > scale
+    ) {
+        throw new Error(
+            "A valid minimum CGPA and grading scale are required"
+        );
+    }
 };
 
 const validateInternship = (internship) => {
@@ -73,6 +134,20 @@ const validateInternship = (internship) => {
     } catch {
         throw new Error("A valid application URL is required");
     }
+
+    validateCgpaRequirement(internship);
+
+    for (const field of ELIGIBILITY_ARRAY_FIELDS) {
+        validateEligibilityArray(internship[field], field);
+    }
+};
+
+const serializeEligibilityArray = (value) => {
+    if (value === null || value === undefined) {
+        return null;
+    }
+
+    return JSON.stringify(value);
 };
 
 const upsertInternship = async (internship) => {
@@ -87,6 +162,13 @@ const upsertInternship = async (internship) => {
         "work_mode",
         "stipend_amount",
         "stipend_currency",
+        "minimum_cgpa",
+        "cgpa_scale",
+        "eligible_degrees",
+        "eligible_branches",
+        "required_skills",
+        "preferred_skills",
+        "eligible_graduation_years",
         "application_url",
         "source_url",
         "application_deadline",
@@ -107,6 +189,13 @@ const upsertInternship = async (internship) => {
         internship.work_mode || null,
         internship.stipend_amount ?? null,
         internship.stipend_currency || null,
+        internship.minimum_cgpa ?? null,
+        internship.cgpa_scale ?? null,
+        serializeEligibilityArray(internship.eligible_degrees),
+        serializeEligibilityArray(internship.eligible_branches),
+        serializeEligibilityArray(internship.required_skills),
+        serializeEligibilityArray(internship.preferred_skills),
+        serializeEligibilityArray(internship.eligible_graduation_years),
         internship.application_url.trim(),
         internship.source_url || null,
         internship.application_deadline || null,
@@ -129,6 +218,13 @@ const upsertInternship = async (internship) => {
         "work_mode",
         "stipend_amount",
         "stipend_currency",
+        "minimum_cgpa",
+        "cgpa_scale",
+        "eligible_degrees",
+        "eligible_branches",
+        "required_skills",
+        "preferred_skills",
+        "eligible_graduation_years",
         "application_url",
         "source_url",
         "listing_status",

@@ -1,4 +1,5 @@
 ﻿
+
 const pool = require("../config/db");
 
 const {
@@ -75,6 +76,13 @@ describe("upsertInternship", () => {
             "Hybrid",
             50000,
             "INR",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             "https://example.com/internship/101",
             "https://boards.greenhouse.io/example",
             null,
@@ -84,6 +92,40 @@ describe("upsertInternship", () => {
             "open",
             "2026-12-17 10:00:00",
             "2026-12-17 10:00:00"
+        ]);
+    });
+
+    test("persists eligibility requirements and serializes JSON arrays", async () => {
+        await upsertInternship(
+            mockInternship({
+                minimum_cgpa: 8,
+                cgpa_scale: 10,
+                eligible_degrees: ["B.Tech", "B.E."],
+                eligible_branches: ["Computer Science"],
+                required_skills: ["JavaScript", "React"],
+                preferred_skills: ["Docker"],
+                eligible_graduation_years: [2027, 2028]
+            })
+        );
+
+        const [query, values] = executeSpy.mock.calls[0];
+
+        expect(query).toContain("minimum_cgpa");
+        expect(query).toContain("cgpa_scale");
+        expect(query).toContain("eligible_degrees");
+        expect(query).toContain("eligible_branches");
+        expect(query).toContain("required_skills");
+        expect(query).toContain("preferred_skills");
+        expect(query).toContain("eligible_graduation_years");
+
+        expect(values.slice(8, 15)).toEqual([
+            8,
+            10,
+            '["B.Tech","B.E."]',
+            '["Computer Science"]',
+            '["JavaScript","React"]',
+            '["Docker"]',
+            "[2027,2028]"
         ]);
     });
 
@@ -140,6 +182,15 @@ describe("upsertInternship", () => {
         expect(query).toContain("work_mode = VALUES(work_mode)");
         expect(query).toContain("stipend_amount = VALUES(stipend_amount)");
         expect(query).toContain("stipend_currency = VALUES(stipend_currency)");
+        expect(query).toContain("minimum_cgpa = VALUES(minimum_cgpa)");
+        expect(query).toContain("cgpa_scale = VALUES(cgpa_scale)");
+        expect(query).toContain("eligible_degrees = VALUES(eligible_degrees)");
+        expect(query).toContain("eligible_branches = VALUES(eligible_branches)");
+        expect(query).toContain("required_skills = VALUES(required_skills)");
+        expect(query).toContain("preferred_skills = VALUES(preferred_skills)");
+        expect(query).toContain(
+            "eligible_graduation_years = VALUES(eligible_graduation_years)"
+        );
         expect(query).toContain("application_url = VALUES(application_url)");
         expect(query).toContain("source_url = VALUES(source_url)");
         expect(query).toContain("listing_status = VALUES(listing_status)");
@@ -171,6 +222,85 @@ describe("upsertInternship", () => {
 
         expect(values[6]).toBeNull();
         expect(values[7]).toBeNull();
+    });
+
+    test("allows missing optional eligibility information", async () => {
+        await upsertInternship(mockInternship());
+
+        const [, values] = executeSpy.mock.calls[0];
+
+        expect(values.slice(8, 15)).toEqual([
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        ]);
+    });
+
+    test("rejects a minimum CGPA without a grading scale", async () => {
+        await expect(
+            upsertInternship(
+                mockInternship({
+                    minimum_cgpa: 8
+                })
+            )
+        ).rejects.toThrow(
+            "A valid minimum CGPA and grading scale are required"
+        );
+
+        expect(executeSpy).not.toHaveBeenCalled();
+    });
+
+    test("rejects a CGPA minimum greater than its scale", async () => {
+        await expect(
+            upsertInternship(
+                mockInternship({
+                    minimum_cgpa: 11,
+                    cgpa_scale: 10
+                })
+            )
+        ).rejects.toThrow(
+            "A valid minimum CGPA and grading scale are required"
+        );
+
+        expect(executeSpy).not.toHaveBeenCalled();
+    });
+
+    test("rejects a CGPA scale without a minimum CGPA", async () => {
+        await expect(
+            upsertInternship(
+                mockInternship({
+                    cgpa_scale: 10
+                })
+            )
+        ).rejects.toThrow(
+            "CGPA scale cannot be provided without a minimum CGPA"
+        );
+
+        expect(executeSpy).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["eligible_degrees", "B.Tech"],
+        ["eligible_branches", ["CSE", null]],
+        ["required_skills", "JavaScript"],
+        ["preferred_skills", [true]],
+        ["eligible_graduation_years", { year: 2027 }]
+    ])("rejects an invalid %s value", async (field, value) => {
+        await expect(
+            upsertInternship(
+                mockInternship({
+                    [field]: value
+                })
+            )
+        ).rejects.toThrow(
+            `Invalid ${field}: expected an array of strings or numbers`
+        );
+
+        expect(executeSpy).not.toHaveBeenCalled();
     });
 
     test("rejects a missing internship object", async () => {

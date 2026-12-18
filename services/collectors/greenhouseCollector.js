@@ -139,7 +139,14 @@ const classifyJobCategory = (title, description) => {
 };
 
 const extractWorkMode = (title, description) => {
-    const text = `${title || ""}\n${description || ""}`;
+    let text = `${title || ""}\n${description || ""}`;
+
+    // Remove explicit negative remote statements before detecting modes.
+    // Example: "onsite in Bangalore (No remote options)".
+    text = text.replace(
+        /\b(?:no|not|without)\s+(?:fully\s+)?remote(?:\s+(?:options?|work|working))?\b/gi,
+        " "
+    );
 
     const detectedModes = new Set();
 
@@ -166,6 +173,182 @@ const extractWorkMode = (title, description) => {
     }
 
     return [...detectedModes][0];
+};
+
+const extractGraduationYears = (description) => {
+    if (typeof description !== "string" || !description.trim()) {
+        return null;
+    }
+
+    const years = new Set();
+
+    const yearPattern = /20\d{2}/g;
+
+    const graduationContextPattern =
+        /\b(graduat(?:e|es|ed|ing|ion)|class|batch|pass(?:ing)?[\s-]?out)\b/i;
+
+    const sentences = description
+        .split(/[\n.;!?]+/)
+        .map(sentence => sentence.trim())
+        .filter(Boolean);
+
+    for (const sentence of sentences) {
+        if (!graduationContextPattern.test(sentence)) {
+            continue;
+        }
+
+        const matches = sentence.match(yearPattern) || [];
+
+        for (const year of matches) {
+            const numericYear = Number(year);
+
+            if (numericYear >= 2000 && numericYear <= 2099) {
+                years.add(numericYear);
+            }
+        }
+
+        // Support compact ranges such as "2027-2028 graduates".
+        const rangeMatch = sentence.match(
+            /\b(20\d{2})\s*[-–]\s*(20\d{2})\b/
+        );
+
+        if (rangeMatch) {
+            const start = Number(rangeMatch[1]);
+            const end = Number(rangeMatch[2]);
+
+            if (end >= start && end - start <= 5) {
+                for (let year = start; year <= end; year += 1) {
+                    years.add(year);
+                }
+            }
+        }
+    }
+
+    return years.size > 0
+        ? [...years].sort((a, b) => a - b)
+        : null;
+};
+
+const extractCgpaRequirement = (description) => {
+    if (typeof description !== "string" || !description.trim()) {
+        return {
+            minimum_cgpa: null,
+            cgpa_scale: null
+        };
+    }
+
+    const matches = [];
+
+    const cgpaPattern =
+        /\b(?:minimum|min\.?|at least|above|greater than or equal to|>=)?\s*(?:a\s+)?(?:CGPA|GPA)\s*(?:of\s*)?(\d{1,2}(?:\.\d{1,2})?)(?:\s*(?:\/|out of)\s*(4|5|10)(?:\.0)?)?/gi;
+
+    let match;
+
+    while ((match = cgpaPattern.exec(description)) !== null) {
+        const minimum = Number(match[1]);
+        const scale = match[2] ? Number(match[2]) : null;
+
+        if (
+            !Number.isFinite(minimum) ||
+            minimum <= 0 ||
+            minimum > 100 ||
+            !scale
+        ) {
+            continue;
+        }
+
+        if (minimum > scale) {
+            continue;
+        }
+
+        matches.push({
+            minimum_cgpa: minimum,
+            cgpa_scale: scale
+        });
+    }
+
+    const uniqueMatches = new Map();
+
+    for (const item of matches) {
+        const key = `${item.minimum_cgpa}:${item.cgpa_scale}`;
+        uniqueMatches.set(key, item);
+    }
+
+    if (uniqueMatches.size !== 1) {
+        return {
+            minimum_cgpa: null,
+            cgpa_scale: null
+        };
+    }
+
+    return [...uniqueMatches.values()][0];
+};
+
+const extractExplicitArrayRequirement = (
+    description,
+    labels
+) => {
+    if (typeof description !== "string" || !description.trim()) {
+        return null;
+    }
+
+    const escapedLabels = labels
+        .map(label =>
+            label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        )
+        .join("|");
+
+    const pattern = new RegExp(
+        `(?:^|\\n)\\s*(?:${escapedLabels})\\s*:\\s*([^\\n]+)`,
+        "i"
+    );
+
+    const match = description.match(pattern);
+
+    if (!match) {
+        return null;
+    }
+
+    const values = match[1]
+        .split(/[,;|]/)
+        .map(value => value.trim())
+        .filter(Boolean);
+
+    return values.length > 0
+        ? [...new Set(values)]
+        : null;
+};
+
+const extractEligibilityRequirements = (description) => {
+    const cgpa = extractCgpaRequirement(description);
+
+    return {
+        minimum_cgpa: cgpa.minimum_cgpa,
+        cgpa_scale: cgpa.cgpa_scale,
+
+        eligible_degrees: extractExplicitArrayRequirement(
+            description,
+            ["Eligible degrees", "Eligible degree"]
+        ),
+
+        eligible_branches: extractExplicitArrayRequirement(
+            description,
+            ["Eligible branches", "Eligible branch"]
+        ),
+
+        eligible_graduation_years:
+            extractGraduationYears(description),
+
+        required_skills: extractExplicitArrayRequirement(
+            description,
+            ["Required skills", "Mandatory skills"]
+        ),
+
+        preferred_skills: extractExplicitArrayRequirement(
+            description,
+            ["Preferred skills", "Desired skills", "Good to have"]
+        )
+    };
 };
 
 const CURRENCY_PATTERN =
@@ -352,6 +535,10 @@ const normalizeGreenhouseJob = ({
         description
     );
 
+    const eligibility = extractEligibilityRequirements(
+        description
+    );
+
     return {
         company: companyName,
         role: job.title.trim(),
@@ -364,6 +551,9 @@ const normalizeGreenhouseJob = ({
         work_mode: extractWorkMode(job.title, description),
         stipend_amount: stipend.stipend_amount,
         stipend_currency: stipend.stipend_currency,
+
+        ...eligibility,
+
         application_url: applicationUrl,
         source_url: `https://boards.greenhouse.io/${boardToken}`,
         application_deadline: null,
@@ -497,5 +687,8 @@ module.exports = {
     fetchGreenhouseInternships,
     extractWorkMode,
     extractStipend,
-    classifyJobCategory
+    classifyJobCategory,
+    extractGraduationYears,
+    extractCgpaRequirement,
+    extractEligibilityRequirements
 };
